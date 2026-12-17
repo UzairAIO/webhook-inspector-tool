@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><title>Webhook Inspector</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" id="favicon" href="/favicon.svg" type="image/svg+xml">
+<script>document.documentElement.dataset.theme=localStorage.getItem("wi-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")</script>
+<style>
+:root{--mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;--r:10px;--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d}
+[data-theme=dark]{--bg:#0b0f14;--panel:#11161c;--panel2:#161d25;--hover:#18212b;--line:#232c37;--line2:#2c3744;--text:#e6edf3;--muted:#94a3b8;--faint:#64748b;
+--accent:#2dd4bf;--accent-ink:#04201c;--accent-soft:#0f2e2b;--sel:#13202a;--shadow:#000a;
+--good-ink:#4ade80;--warn-ink:#fcd34d;--crit-ink:#f87171;--info:#60a5fa;--method:#c4b5fd;
+--good-bg:#0e2a17;--warn-bg:#2f260b;--crit-bg:#331417;--info-bg:#10233c;--method-bg:#211d3a;
+--good-box:#0c1f13;--good-bd:#1b4428;--good-tx:#bbf7d0;--warn-box:#231c0a;--warn-bd:#57461a;--warn-tx:#fde68a;--crit-box:#230f12;--crit-bd:#5a2227;--crit-tx:#fecaca;
+--jk:#7dd3fc;--js:#86efac;--jn:#fcd34d;--jb:#c4b5fd;--add:#0e2a17;--del:#331417}
+[data-theme=light]{--bg:#f5f7fa;--panel:#ffffff;--panel2:#f1f4f8;--hover:#eef2f6;--line:#e3e8ee;--line2:#d0d7de;--text:#0f172a;--muted:#4b5563;--faint:#6b7280;
+--accent:#0d9488;--accent-ink:#ffffff;--accent-soft:#ddf4f1;--sel:#e9f6f4;--shadow:#0f172a26;
+--good-ink:#15803d;--warn-ink:#a16207;--crit-ink:#b91c1c;--info:#1d4ed8;--method:#6d28d9;
+--good-bg:#dcfce7;--warn-bg:#fef3c7;--crit-bg:#fee2e2;--info-bg:#dbeafe;--method-bg:#ede9fe;
+--good-box:#f0fdf4;--good-bd:#bbf7d0;--good-tx:#14532d;--warn-box:#fffbeb;--warn-bd:#fde68a;--warn-tx:#713f12;--crit-box:#fef2f2;--crit-bd:#fecaca;--crit-tx:#7f1d1d;
+--jk:#0369a1;--js:#15803d;--jn:#b45309;--jb:#7c3aed;--add:#dcfce7;--del:#fee2e2}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button,.btn{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:6px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;line-height:1.3}
+button:hover,.btn:hover{border-color:var(--faint);background:var(--hover);text-decoration:none}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:650}button.primary:hover{filter:brightness(1.07)}
+button.danger{color:var(--crit-ink);border-color:var(--crit-bd)}
+button.ghost,.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}button.ghost:hover,.btn.ghost:hover{color:var(--text);background:var(--panel2)}
+button.icon{padding:6px 8px}
+.ico{width:15px;height:15px;flex:none}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.muted{color:var(--muted)}.faint{color:var(--faint)}.mono{font-family:var(--mono)}
+input,select,textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:7px 10px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+textarea{font:12.5px/1.55 var(--mono);resize:vertical;width:100%}
+/* header */
+.top{display:flex;align-items:center;gap:10px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15.5px;letter-spacing:-.01em;margin-right:6px}.brand svg{width:28px;height:28px}
+.brand small{display:block;font-weight:500;color:var(--faint);font-size:11.5px;letter-spacing:0}
+.pill{display:inline-flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.pill b{color:var(--text);font-weight:500;font-family:var(--mono);font-size:12px}
+button.pill:hover,summary.pill:hover{border-color:var(--accent)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}.dot.up{background:var(--good);box-shadow:0 0 0 3px #0aac2330}.dot.down{background:var(--crit);box-shadow:0 0 0 3px #dc3c3d33}.dot.warn{background:var(--warn);box-shadow:0 0 0 3px #fbb31533}
+.spacer{flex:1}
+.banner{display:none;padding:8px 20px;font-size:13px;border-bottom:1px solid;align-items:center;gap:10px}.banner.show{display:flex}
+.banner.crit{background:var(--crit-box);color:var(--crit-tx);border-color:var(--crit-bd)}.banner.warn{background:var(--warn-box);color:var(--warn-tx);border-color:var(--warn-bd)}
+/* toolbar */
+.toolbar{display:flex;gap:8px;align-items:center;padding:12px 20px;flex-wrap:wrap}
+.search{flex:1;min-width:260px;position:relative;display:flex;align-items:center}
+.search>svg{position:absolute;left:11px;color:var(--faint);pointer-events:none}
+.search input{width:100%;border-radius:9px;padding:8px 92px 8px 34px;font:13px var(--mono)}
+.search .hint{position:absolute;right:8px;display:flex;gap:4px;align-items:center}
+kbd{font:11px var(--mono);color:var(--muted);border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--panel2)}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;border-radius:7px;padding:5px 10px;color:var(--muted)}.seg button[aria-pressed=true]{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.count{color:var(--muted);font-size:12.5px;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+/* menus */
+.menu{position:relative}.menu>summary{list-style:none}.menu>summary::-webkit-details-marker{display:none}
+.menu .items{position:absolute;right:0;top:calc(100% + 6px);min-width:240px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:5px;z-index:30;box-shadow:0 12px 32px var(--shadow)}
+.menu.left .items{left:0;right:auto}
+.menu .items button,.menu .items a{width:100%;justify-content:flex-start;border:0;background:transparent;padding:7px 10px;border-radius:7px;color:var(--text);font-size:13px;display:flex;gap:8px;text-decoration:none}
+.menu .items button:hover,.menu .items a:hover{background:var(--panel2)}.menu .items button[aria-checked=true]{background:var(--accent-soft)}
+.menu .items .sep{height:1px;background:var(--line);margin:4px 2px}.menu .items .cap{font-size:11px;color:var(--faint);padding:6px 10px 2px;text-transform:uppercase;letter-spacing:.06em}
+.menu .items small{color:var(--faint);margin-left:auto;padding-left:10px}
+/* help */
+#help{position:absolute;top:calc(100% + 6px);left:0;right:0;max-width:760px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:14px 16px;z-index:30;box-shadow:0 12px 32px var(--shadow);display:none;max-height:70vh;overflow:auto}
+#help.show{display:block}#help h3{margin:0 0 8px;font-size:13px}
+#help .grid{display:grid;grid-template-columns:max-content 1fr;gap:5px 16px;font-size:12.5px}
+#help code{font-family:var(--mono);color:var(--accent);cursor:pointer;white-space:nowrap}#help code:hover{text-decoration:underline}
+/* workspace */
+main{flex:1;display:grid;grid-template-columns:minmax(360px,40%) minmax(0,1fr);min-height:0;border-top:1px solid var(--line)}
+#list{overflow:auto;border-right:1px solid var(--line)}
+.row{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 16px 10px 14px;border-bottom:1px solid var(--line);cursor:pointer;border-left:3px solid transparent}
+.row:hover{background:var(--panel)}.row[aria-selected=true]{background:var(--sel);border-left-color:var(--accent)}.row.cmp{border-left-color:var(--method)}
+.code{display:inline-block;min-width:48px;text-align:center;font:600 12px var(--mono);padding:3px 6px;border-radius:6px}
+.c2{background:var(--good-bg);color:var(--good-ink)}.c3{background:var(--info-bg);color:var(--info)}.c4{background:var(--warn-bg);color:var(--warn-ink)}.c5,.cerr{background:var(--crit-bg);color:var(--crit-ink)}
+.cpend{background:var(--panel2);color:var(--muted)}.chold{background:var(--method-bg);color:var(--method)}
+.l1{display:flex;gap:8px;align-items:baseline;min-width:0}.m{font:600 11.5px var(--mono);color:var(--method)}
+.path{font:12.5px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.l2{display:flex;flex-wrap:wrap;gap:4px 7px;align-items:center;margin-top:3px;font-size:13px;min-width:0;white-space:nowrap}
+.ev{font-weight:600}.tag{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;display:inline-flex;gap:3px;align-items:center;white-space:nowrap}
+.tag .ico{width:11px;height:11px}
+.tag.ok{background:var(--good-bg);color:var(--good-ink)}.tag.bad{background:var(--crit-bg);color:var(--crit-ink)}.tag.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.tag.rp{background:var(--method-bg);color:var(--method)}.tag.info{background:var(--info-bg);color:var(--info)}.tag.plain{background:var(--panel2);color:var(--muted)}
+.star{color:var(--warn)}
+.meta{text-align:right;font:12px var(--mono);color:var(--faint);white-space:nowrap}
+.state{height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);text-align:center;gap:10px;padding:30px}
+.state h3{color:var(--text);margin:0;font-size:16px}.state code{background:var(--panel);border:1px solid var(--line);padding:6px 10px;border-radius:8px;color:var(--text);font:12.5px var(--mono);word-break:break-all}
+.state svg{width:44px;height:44px}
+/* journeys */
+.jrow{padding:11px 16px;border-bottom:1px solid var(--line);cursor:pointer;border-left:3px solid transparent}.jrow:hover{background:var(--panel)}
+.jhead{display:flex;gap:10px;align-items:baseline}.jhead b{font-weight:650}.jhead .meta{margin-left:auto}
+.steps{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px}.steps .arrow{color:var(--faint);font-size:12px}
+/* detail */
+#detail{overflow:auto;padding:20px 24px 28px}
+.dh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}.dh h1{margin:0;font-size:21px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;word-break:break-word}
+.dh .actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.dpath{font:12.5px var(--mono);color:var(--muted);margin:6px 0 12px;word-break:break-all}
+.facts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.explain{border-radius:10px;padding:11px 14px;margin-bottom:12px;border:1px solid;display:flex;gap:10px;align-items:flex-start}
+.explain.ok{background:var(--good-box);border-color:var(--good-bd);color:var(--good-tx)}.explain.bad{background:var(--crit-box);border-color:var(--crit-bd);color:var(--crit-tx)}.explain.warn{background:var(--warn-box);border-color:var(--warn-bd);color:var(--warn-tx)}
+.explain .ico{margin-top:2px}.explain .grow{flex:1}
+.notebox{display:flex;gap:8px;align-items:flex-start;margin-bottom:14px}.notebox textarea{min-height:36px;height:36px;font:13px/1.45 Inter,system-ui,sans-serif}
+section{border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;overflow:hidden;background:var(--panel)}
+section>header{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+section>header h4{margin:0;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+section>header .tools{margin-left:auto;display:flex;gap:2px;align-items:center}section>header .tools button,section>header .tools .btn{padding:4px 8px;font-size:12px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 18px;padding:12px 14px;margin:0}.kv dt{color:var(--muted)}
+.kv dd{margin:0;font:13px var(--mono);word-break:break-all}.kv dd.copy{cursor:copy}.kv dd.copy:hover{color:var(--accent)}
+pre{margin:0;padding:12px 14px;font:12.5px/1.6 var(--mono);overflow:auto;max-height:520px;white-space:pre-wrap;word-break:break-word}
+.k{color:var(--jk)}.s{color:var(--js)}.n{color:var(--jn)}.b{color:var(--jb)}mark{background:color-mix(in srgb,var(--accent) 30%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+details.hd>summary{cursor:pointer;padding:9px 14px;color:var(--muted);font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:600;list-style:none}
+details.hd>summary::-webkit-details-marker{display:none}details.hd>summary::before{content:"▸";display:inline-block;width:14px}details.hd[open]>summary::before{content:"▾"}
+table{width:100%;border-collapse:collapse;font-size:12.5px}td{padding:6px 14px;border-top:1px solid var(--line);vertical-align:top;font-family:var(--mono);word-break:break-all}td:first-child{color:var(--muted);width:32%}
+.timeline{list-style:none;margin:0;padding:10px 14px}.timeline li{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:5px 0;cursor:pointer;border-radius:6px}
+.timeline li:hover .tl-ev{color:var(--accent)}.timeline li.cur .tl-ev{color:var(--accent)}.timeline .bullet{width:10px;height:10px;border-radius:50%;margin-left:2px}
+.tl-ev{font-weight:600;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.logs .tabs{display:flex;gap:2px}.logs .tabs button{padding:4px 9px;font-size:12px}.logs .tabs button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.logs pre{max-height:420px;font-size:12px;line-height:1.5}.lg-err{color:var(--crit-ink)}.lg-warn{color:var(--warn-ink)}.lg-dim{color:var(--faint)}
+.diff{font:12.5px/1.55 var(--mono);padding:8px 0;max-height:620px;overflow:auto}
+.diff div{padding:0 14px;white-space:pre-wrap;word-break:break-word}.diff .a{background:var(--add)}.diff .d{background:var(--del)}.diff .gap{color:var(--faint);font-style:italic;padding:4px 14px}
+/* modal */
+dialog{border:1px solid var(--line2);border-radius:14px;background:var(--panel);color:var(--text);padding:0;width:min(940px,94vw);max-height:92vh;box-shadow:0 24px 64px var(--shadow)}
+dialog::backdrop{background:#0008}
+dialog form{display:flex;flex-direction:column;max-height:92vh}
+.mh{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}.mh h2{margin:0;font-size:16px}
+.mb{padding:16px 18px;overflow:auto;display:grid;gap:12px}.mf{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
+.fgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.fgrid label,.mb>label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.fgrid .w2{grid-column:span 2}.fgrid input,.fgrid select{width:100%}
+.check{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:8px;font-size:13px!important;color:var(--text)!important}
+.reqline{display:grid;grid-template-columns:110px 1fr;gap:8px}
+.note{font-size:12.5px;color:var(--muted)}
+#toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,8px);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:9px;font-weight:600;font-size:13px;opacity:0;transition:opacity .15s,transform .15s;pointer-events:none;z-index:60;max-width:80vw}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:1180px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){body{height:auto;min-height:100%}main{grid-template-columns:1fr}#list{max-height:55vh;border-right:0;border-bottom:1px solid var(--line)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V3m0 0 5 5m-5-5L7 8M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7-7-1Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-diff" viewBox="0 0 24 24"><path d="M7 4v10m-3-3 3 3 3-3M17 20V10m-3 3 3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 8v5m0 3.5v.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-in" viewBox="0 0 24 24"><path d="M4 12h12m0 0-5-5m5 5-5 5M20 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-starf" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Zm4 4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-bellx" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l2 2H4l2-2m4 4h4M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h7.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l11-7L7 5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</defs></svg>
+<header class="top">
+  <div class="brand">{{LOGO}}<div>Webhook Inspector<small>tunnel → inspector → backend</small></div></div>
+  <button class="pill" id="pub" title="Copy public URL">Public URL <b id="pubv">…</b><svg class="ico"><use href="#i-copy"/></svg></button>
+  <span class="pill" id="bstat"><span class="dot" id="bdot"></span><span id="btxt">Backend</span></span>
+  <details class="menu left" id="modeMenu"><summary class="pill" title="Failure testing: what the inspector does with incoming requests"><span class="dot up" id="mdot"></span><span id="mtxt">Forwarding</span><svg class="ico"><use href="#i-chev"/></svg></summary>
+    <div class="items" role="menu"><div class="cap">Incoming requests</div>
+      <button data-mode="forward" role="menuitemradio">Forward to backend <small>normal</small></button><div class="sep"></div><div class="cap">Failure testing</div>
+      <button data-mode="fail" data-status="500" role="menuitemradio">Answer HTTP 500 <small>backend skipped</small></button>
+      <button data-mode="fail" data-status="503" role="menuitemradio">Answer HTTP 503 <small>backend skipped</small></button>
+      <button data-mode="fail" data-status="429" role="menuitemradio">Answer HTTP 429 <small>backend skipped</small></button>
+      <button data-mode="delay" data-delay="5" role="menuitemradio">Delay 5 s, then forward</button>
+      <button data-mode="delay" data-delay="15" role="menuitemradio">Delay 15 s, then forward</button>
+      <button data-mode="hold" role="menuitemradio">Hold each request <small>release by hand</small></button></div></details>
+  <span class="spacer"></span>
+  <button class="primary" id="newBtn" title="Compose and send a test webhook (n)"><svg class="ico"><use href="#i-send"/></svg>New webhook</button>
+  <button class="ghost icon" id="bellBtn" title="Alert me when a webhook fails"><svg class="ico"><use href="#i-bellx"/></svg></button>
+  <button class="ghost icon" id="themeBtn" title="Switch light / dark"><svg class="ico"><use href="#i-sun"/></svg></button>
+  <a class="btn ghost" id="adv" href="#" target="_blank" rel="noopener">Advanced ↗</a>
+</header>
+<div class="banner crit" id="conn" role="alert">The inspector stopped responding. Restart <b>Run Tunnel WITH Inspector</b> and open its new link.</div>
+<div class="banner warn" id="modeBanner" role="status"><svg class="ico"><use href="#i-flask"/></svg><span id="modeText"></span><span class="spacer"></span><button id="modeOff">Back to forwarding</button></div>
+<div class="toolbar">
+  <div class="seg" role="group" aria-label="View"><button data-v="requests" aria-pressed="true">Requests</button><button data-v="journeys">Journeys</button></div>
+  <div class="search"><svg class="ico"><use href="#i-search"/></svg>
+    <input id="q" placeholder='Search payloads… try  event:CAPTURE  status:4xx  psp:QFQ…' autocomplete="off" spellcheck="false" aria-label="Search requests and payloads">
+    <span class="hint"><button class="ghost" id="helpBtn" title="Search filters" style="padding:2px 7px">filters</button><kbd>/</kbd></span>
+    <div id="help" role="dialog" aria-label="Search filters"><h3>Search filters <span class="muted" style="font-weight:400">· combine freely · prefix <code>-</code> to exclude · click to insert</span></h3><div class="grid">
+      <code>capture</code><span>Plain text matches anywhere: path, headers, notes, request and response bodies</span>
+      <code>"CVC Declined"</code><span>Exact phrase</span>
+      <code>event:CAPTURE</code><span>Adyen eventCode or platform event type</span>
+      <code>status:4xx</code><span>Status class, exact (<code>status:200</code>), compare (<code>status:>=400</code>) or <code>status:error</code></span>
+      <code>success:false</code><span>Adyen success flag</span>
+      <code>psp:QFQTPC</code><span>pspReference or originalReference, so the whole payment</span>
+      <code>ref:order-123</code><span>merchantReference, or event reference/id</span>
+      <code>amount:>100</code><span>Amount in major units (12.50, not 1250)</span>
+      <code>field:paymentMethod=visa</code><span>Any JSON key at any depth in the request body; <code>field:reason</code> checks it exists</span>
+      <code>body:declined</code><span>Request body only</span>
+      <code>resp:"success":false</code><span>Backend response body only</span>
+      <code>header:content-type=json</code><span>Request or response header, name or name=value</span>
+      <code>hmac:invalid</code><span>Signature check: <code>hmac:valid</code> <code>hmac:missing</code> <code>hmac:nokey</code></span>
+      <code>note:retry</code><span>Text in your notes</span>
+      <code>method:POST</code><span>HTTP method</span>
+      <code>path:/adyen</code><span>Path contains</span>
+      <code>ms:>500</code><span>Latency in milliseconds</span>
+      <code>from:147.12</code><span>Sender IP</span>
+      <code>is:pinned</code><span>Also <code>is:problem</code> <code>is:replay</code> <code>is:sent</code> <code>is:held</code> <code>is:injected</code> <code>is:imported</code> <code>is:restored</code> <code>is:webhook</code> <code>is:adyen</code> <code>is:failed</code></span>
+      <code>-event:REPORT_AVAILABLE</code><span>Exclude a match</span>
+    </div></div>
+  </div>
+  <div class="seg" role="group" aria-label="Quick filter">
+    <button data-p="all" aria-pressed="true">All</button><button data-p="webhook">Webhooks</button><button data-p="problem">Problems</button><button data-p="pinned">Pinned</button>
+  </div>
+  <span class="count" id="count" aria-live="polite"></span>
+  <button id="importBtn" title="Import an exported JSON / NDJSON file or a mitmproxy .flows file"><svg class="ico"><use href="#i-up"/></svg>Import</button>
+  <input type="file" id="importFile" accept=".json,.ndjson,.flows,.mitm,application/json" hidden>
+  <details class="menu" id="exportMenu"><summary class="btn"><svg class="ico"><use href="#i-dl"/></svg>Export<svg class="ico"><use href="#i-chev"/></svg></summary>
+    <div class="items"><div class="cap">Current results</div>
+      <a data-fmt="json" download>JSON <small>full exchanges</small></a><a data-fmt="ndjson" download>NDJSON <small>one per line</small></a>
+      <a data-fmt="csv" download>CSV <small>summary table</small></a><a data-fmt="har" download>HAR <small>browser devtools</small></a>
+      <div class="sep"></div><div class="cap">Everything</div><a data-fmt="json" data-all="1" download>All requests <small>JSON</small></a></div></details>
+  <button id="clear" title="Remove all requests from the inspector and its saved history">Clear</button>
+</div>
+<main><div id="list" role="listbox" aria-label="Requests" tabindex="-1"></div><div id="detail"></div></main>
+
+<dialog id="composer" aria-labelledby="cTitle"><form method="dialog" id="cForm">
+  <div class="mh"><svg class="ico"><use href="#i-send"/></svg><h2 id="cTitle">New webhook</h2><span class="spacer"></span><button class="ghost icon" value="cancel" title="Close (Esc)"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <div class="mb">
+    <div id="cTemplate">
+      <div class="fgrid">
+        <label class="w2">Template<select id="fTpl"></select></label>
+        <label>Success<select id="fSuccess"><option value="true">true</option><option value="false">false</option></select></label>
+        <label>Currency<input id="fCur" value="USD" maxlength="3"></label>
+        <label>Amount<input id="fAmt" value="10.00" inputmode="decimal"></label>
+        <label>Merchant reference<input id="fMref"></label>
+        <label>PSP reference<input id="fPsp" class="mono"></label>
+        <label>Original reference<input id="fOrig" class="mono" placeholder="for CAPTURE / REFUND / …"></label>
+        <label class="w2">Merchant account<input id="fAcct"></label>
+        <label class="w2">Reason<input id="fReason" placeholder="optional, e.g. CVC Declined"></label>
+      </div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="fBase"> <span id="fBaseLbl">Start from the selected webhook's body (keeps its additionalData and metadata)</span></label>
+    </div>
+    <div class="reqline"><select id="fMethod"><option>POST</option><option>PUT</option><option>PATCH</option><option>GET</option><option>DELETE</option></select><input id="fPath" class="mono" placeholder="/api/webhook/payment-webhook/adyen"></div>
+    <label>Headers <span class="faint">one per line, Name: value</span><textarea id="fHeaders" rows="3" spellcheck="false"></textarea></label>
+    <label>Body <span class="faint" id="fBodyHint"></span><textarea id="fBody" rows="14" spellcheck="false"></textarea></label>
+    <div class="fgrid" style="align-items:center"><label class="check w2"><input type="checkbox" id="fSign"> <span>Sign with the HMAC key from <span class="mono">apps/backend/.env</span></span></label>
+      <span class="note w2" id="fSignNote"></span></div>
+    <div class="note">Sends straight to your local backend on port <span id="fPort">3001</span>, so it runs your real handler. The result appears in the list as a new row.</div>
+  </div>
+  <div class="mf"><button type="button" class="ghost" id="fFormat">Format JSON</button><span class="spacer"></span><button class="ghost" value="cancel">Cancel</button><button class="primary" id="fSend" value="send"><svg class="ico"><use href="#i-send"/></svg>Send to backend</button></div>
+</form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const S={v:0,flows:new Map(),ids:[],sel:null,detail:null,q:"",preset:"all",view:"requests",match:null,status:{},loaded:false,
+  alerts:localStorage.getItem("wi-alerts")==="1",cmp:null,cmpPick:false,cmpTab:"req",
+  unseen:0,notified:new Set(),pendingSel:null,logTab:{},logNoise:true,logs:{}};
+const PRESET={all:"",webhook:"is:webhook",problem:"is:problem",pinned:"is:pinned"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const ico=(n,c="ico")=>`<svg class="${c}"><use href="#i-${n}"/></svg>`;
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{"X-Dash":"1",...(o.body&&typeof o.body==="string"?{"Content-Type":"application/json"}:{}),...(o.headers||{})}});
+  if(!r.ok){let t=r.statusText;try{t=(await r.text()).replace(/<[^>]+>/g,"").trim()||t}catch{}throw new Error(t||r.status)}return r.json()}
+const post=(p,b)=>api(p,{method:"POST",body:JSON.stringify(b||{})});
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2200)}
+function copy(t,msg){navigator.clipboard.writeText(t).then(()=>toast(msg||"Copied"),()=>toast("Clipboard blocked by the browser"))}
+const codeCls=f=>f.held?"chold":f.error?"cerr":!f.status?"cpend":"c"+String(f.status)[0];
+const codeTxt=f=>f.held?"HELD":f.error?"ERR":f.status||"…";
+const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const fms=v=>v==null?"—":v<1000?v+" ms":(v/1000).toFixed(1)+" s";
+const bytes=n=>n<1024?n+" B":n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(1)+" MB";
+const ago=t=>{const s=Math.max(0,Math.round(Date.now()/1000-t));return s<60?s+"s ago":s<3600?Math.floor(s/60)+"m ago":Math.floor(s/3600)+"h ago"};
+const isProblem=f=>!!f.error||f.status>=400;
+const outcome=f=>isProblem(f)?"crit":(f.summary&&f.summary.success===false)?"warn":f.status?"good":null;
+const ORIGIN={replay:["rp","replay","replay"],composer:["rp","send","sent"],edit:["rp","edit","edited"],imported:["plain","up","imported"]};
+const HMAC={valid:["ok","shield","signed"],invalid:["bad","shield","bad signature"],missing:["warn","shield","unsigned"]};
+function title(f){const s=f.summary;if(s&&s.event)return s.event;const p=f.path.split("?")[0].split("/").filter(Boolean);return p.slice(-2).join(" / ")||"/"}
+function tags(f,full){const s=f.summary,o=[];
+  if(s&&s.success===true)o.push(`<span class="tag ok">${ico("ok")}success</span>`);if(s&&s.success===false)o.push(`<span class="tag bad">${ico("x")}failed</span>`);
+  if(f.held)o.push(`<span class="tag rp">${ico("clock")}held</span>`);if(f.injected)o.push(`<span class="tag warn">${ico("flask")}injected ${esc(f.injected)}</span>`);
+  if(f.delayed)o.push(`<span class="tag warn">${ico("clock")}delayed ${esc(f.delayed)}s</span>`);
+  const og=ORIGIN[f.origin];if(og)o.push(`<span class="tag ${og[0]}">${ico(og[1])}${og[2]}</span>`);
+  const h=HMAC[f.hmac&&f.hmac.state];if(h&&(full||f.hmac.state!=="valid"))o.push(`<span class="tag ${h[0]}" title="${esc(f.hmac.key)}">${ico(h[1])}${h[2]}</span>`);
+  if(full&&f.restored)o.push(`<span class="tag plain">from history</span>`);return o.join("")}
+function sumLine(f){const s=f.summary,o=[];
+  if(f.pinned)o.push(`<span class="star" title="Pinned">${ico("starf")}</span>`);
+  if(s){if(s.event)o.push(`<span class="ev">${esc(s.event)}</span>`);
+    if(s.status)o.push(`<span class="tag info">${esc(s.status)}</span>`);if(s.amount)o.push(`<span>${esc(s.amount)}</span>`);
+    const ref=s.merchantReference||s.reference;if(ref)o.push(`<span class="muted">${esc(ref)}</span>`)}
+  else o.push(`<span class="muted">${f.size?bytes(f.size)+" body":"no body"}</span>`);
+  o.push(tags(f,false));if(f.note)o.push(`<span class="faint" title="${esc(f.note)}">✎ ${esc(f.note.slice(0,40))}</span>`);return o.join("")}
+function all(){return S.ids.slice().reverse().map(id=>S.flows.get(id)).filter(Boolean)}
+function visible(){return all().filter(f=>!S.match||S.match.has(f.id))}
+const jkey=f=>{const s=f.summary;return s&&s.kind==="adyen"?(s.originalReference||s.pspReference||null):null};
+
+const COLORS={good:"var(--good)",warn:"var(--warn)",crit:"var(--crit)"};
+/* ── list & journeys ── */
+function renderList(){const a=all(),vis=visible();
+  $("count").textContent=!a.length?"":vis.length===a.length?`${a.length} request${a.length===1?"":"s"}`:`${vis.length} of ${a.length} match`;
+  if(!S.loaded){$("list").innerHTML=`<div class="state"><h3>Connecting…</h3></div>`;return}
+  if(!a.length){$("list").innerHTML=`<div class="state">${document.querySelector(".brand svg").outerHTML}<h3>Waiting for the first request</h3><div>Point Adyen (or any sender) at</div><code>${esc((S.status.publicUrl||"")+"/api/webhook/payment-webhook/adyen")}</code><div>or send one yourself with <b>New webhook</b>.</div></div>`;return}
+  if(!vis.length){$("list").innerHTML=`<div class="state"><h3>No matches</h3><div>Nothing matches <code>${esc([S.q,PRESET[S.preset]].filter(Boolean).join(" "))}</code></div><button id="reset">Clear search and filters</button></div>`;$("reset").onclick=resetFilters;return}
+  if(S.view==="journeys")return renderJourneys(vis);
+  $("list").innerHTML=(S.cmpPick?`<div class="state" style="min-height:0;padding:12px;flex-direction:row"><span class="tag rp">${ico("diff")}compare</span>Pick the second request to compare with <b>${esc(title(S.flows.get(S.cmp)||{path:""}))}</b><button class="ghost" id="cmpCancel">Cancel</button></div>`:"")+
+    vis.map(f=>`<div class="row${f.id===S.cmp?" cmp":""}" role="option" tabindex="0" aria-selected="${f.id===S.sel}" data-id="${esc(f.id)}">
+    <span class="code ${codeCls(f)}">${esc(codeTxt(f))}</span>
+    <div style="min-width:0"><div class="l1"><span class="m">${esc(f.method)}</span><span class="path">${esc(f.path)}</span></div><div class="l2">${sumLine(f)}</div></div>
+    <div class="meta"><div>${clock(f.t)}</div><div>${fms(f.ms)}</div></div></div>`).join("");
+  if($("cmpCancel"))$("cmpCancel").onclick=()=>{S.cmpPick=false;S.cmp=null;renderList()}}
+function groups(fs){const g=new Map();for(const f of fs){const k=jkey(f);if(!k)continue;if(!g.has(k))g.set(k,[]);g.get(k).push(f)}
+  return [...g].map(([k,arr])=>{arr.sort((a,b)=>a.t-b.t);const s=arr.find(f=>f.summary.merchantReference)?.summary||arr[0].summary;
+    return {key:k,flows:arr,last:arr[arr.length-1].t,mref:s.merchantReference,amount:arr[0].summary.amount,problem:arr.some(f=>outcome(f)!=="good")}}).sort((a,b)=>b.last-a.last)}
+const stepTag=f=>{const o=outcome(f);return `<span class="tag ${o==="good"?"ok":o==="warn"?"warn":o==="crit"?"bad":"plain"}">${ico(o==="good"?"ok":o?"x":"clock")}${esc(f.summary.event||"?")}</span>`};
+function renderJourneys(vis){const gs=groups(vis);
+  if(!gs.length){$("list").innerHTML=`<div class="state"><h3>No payment journeys yet</h3><div>Adyen notifications are grouped by PSP reference: AUTHORISATION → CAPTURE → REFUND.</div></div>`;return}
+  $("list").innerHTML=gs.map(g=>`<div class="jrow" role="option" tabindex="0" data-key="${esc(g.key)}"><div class="jhead"><b>${esc(g.mref||g.key)}</b>${g.amount?`<span>${esc(g.amount)}</span>`:""}<span class="faint mono" style="font-size:12px">${esc(g.key)}</span><span class="meta">${ago(g.last)}</span></div>
+    <div class="steps">${g.flows.map(stepTag).join('<span class="arrow">→</span>')}</div></div>`).join("")}
+
+/* ── detail ── */
+function hlJSON(text){let o;try{o=JSON.parse(text)}catch{return mark(esc(text))}
+  return mark(esc(JSON.stringify(o,null,2)).replace(/(&quot;(?:\\.|[^\\&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g,
+    (m,str,colon,kw)=>str?(colon?`<span class="k">${str}</span>${colon}`:`<span class="s">${str}</span>`):kw?`<span class="b">${m}</span>`:`<span class="n">${m}</span>`))}
+function freeTerms(){return (S.q.match(/"[^"]+"|\S+/g)||[]).filter(t=>!/^-|^[a-z]+:/i.test(t)).map(t=>t.replace(/^"|"$/g,"")).filter(t=>t.length>1)}
+function mark(html){const ts=freeTerms();if(!ts.length)return html;const re=new RegExp("("+ts.map(t=>esc(t).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")(?![^<]*>)","gi");return html.replace(re,"<mark>$1</mark>")}
+function explain(d){const s=d.summary,port=S.status.backendPort||3001;
+  if(d.held)return["warn","clock","Held by the inspector. Your backend hasn't seen it yet. Release it to forward, or drop it to close the connection.","held"];
+  if(d.injected)return["warn","flask",`The inspector answered HTTP ${esc(d.injected)} itself (failure testing). Your backend never saw this request.`];
+  if(d.error)return["bad","x",`Your backend on port ${port} didn't answer (${esc(d.error)}). Is <b>Run Backend Dev</b> running?`];
+  if(!d.status)return["warn","clock","Waiting for the backend to respond…"];
+  if(d.status>=500)return["bad","x",`The backend crashed handling this (HTTP ${d.status}). Check its logs below, fix, then Replay.`];
+  if(d.status===401||d.status===403)return["bad","x",`The backend rejected this request (HTTP ${d.status}): missing or invalid auth or signature.`];
+  if(d.status===404)return["bad","x","No backend route matches this path (HTTP 404). Check the URL configured at the sender."];
+  if(d.status===429)return["warn","warn","The backend rate-limited this request (HTTP 429)."];
+  if(d.status>=400)return["warn","warn",`The backend refused this request (HTTP ${d.status}). See the response below.`];
+  if(s&&s.success===false)return["warn","warn",`Delivered, but Adyen reports this ${esc(s.event||"event")} as failed${s.reason?`: “${esc(s.reason)}”`:""}.`];
+  return["ok","ok",`Delivered. The backend accepted it (HTTP ${d.status}) in ${fms(d.ms)}.`]}
+function hmacLine(h){if(!h||h.state==="n/a")return"";const k=`<span class="mono">${esc(h.key)}</span>`;
+  const t={valid:["ok",`Signature valid (${k})`],invalid:["bad",`Signature does not match ${k}. The sender used a different key, or the body was changed.`],
+    missing:["warn","Not signed: no HMAC signature in this request."],nokey:["warn",`Can't check the signature: ${k} isn't in apps/backend/.env.`]}[h.state];
+  return t?`<span class="tag ${t[0]}">${ico("shield")}${t[1]}</span>`:""}
+const LABELS={event:"Event",success:"Success",amount:"Amount",pspReference:"PSP reference",originalReference:"Original reference",merchantReference:"Merchant reference",
+  merchantAccount:"Merchant account",paymentMethod:"Payment method",reason:"Reason",live:"Live",items:"Items in batch",id:"ID",status:"Status",reference:"Reference",environment:"Environment"};
+const COPYABLE=new Set(["pspReference","originalReference","merchantReference","id","reference"]);
+function kv(o){return Object.entries(o||{}).filter(([k,v])=>v!=null&&v!==""&&k!=="kind"&&!(k==="items"&&v===1))
+  .map(([k,v])=>`<dt>${esc(LABELS[k]||k)}</dt><dd${COPYABLE.has(k)?` class="copy" data-copy="${esc(v)}" title="Click to copy"`:""}>${esc(v===true?"yes":v===false?"no":v)}</dd>`).join("")}
+const headersText=h=>h.map(([k,v])=>`${k}: ${v}`).join("\n");
+function headersTable(h){return h.length?`<table>${h.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${mark(esc(v))}</td></tr>`).join("")}</table>`:`<pre class="muted">none</pre>`}
+const shq=x=>"'"+String(x).replace(/'/g,"'\\''")+"'";
+const SKIP=/^(host|content-length|connection|accept-encoding|x-forwarded-.*|cf-.*|cdn-loop|x-real-ip|true-client-ip|x-envoy-.*)$/i;
+const localUrl=d=>`http://127.0.0.1:${S.status.listenPort||4041}${d.path}`;
+function curl(d){const p=[`curl -X ${d.method} ${shq(localUrl(d))}`,...d.reqHeaders.filter(([k])=>!SKIP.test(k)).map(([k,v])=>`-H ${shq(k+": "+v)}`)];if(d.reqBody)p.push(`--data-raw ${shq(d.reqBody)}`);return p.join(" \\\n  ")}
+function fetchSnippet(d){const h=Object.fromEntries(d.reqHeaders.filter(([k])=>!SKIP.test(k)));
+  return `await fetch(${JSON.stringify(localUrl(d))}, {\n  method: ${JSON.stringify(d.method)},\n  headers: ${JSON.stringify(h,null,2).replace(/\n/g,"\n  ")},${d.reqBody?`\n  body: ${JSON.stringify(d.reqBody)},`:""}\n});`}
+function pretty(t){try{return JSON.stringify(JSON.parse(t),null,2)}catch{return t||""}}
+function markdown(d){const s=d.summary||{},rows=Object.entries(s).filter(([k,v])=>v!=null&&v!==""&&k!=="kind").map(([k,v])=>`| ${LABELS[k]||k} | \`${v}\` |`);
+  return [`### ${title(d)} · ${d.method} \`${d.path}\``,"",`- **Result:** ${d.error?"no answer ("+d.error+")":"HTTP "+d.status} in ${fms(d.ms)}`,`- **Received:** ${new Date(d.t*1000).toISOString()}`,
+    d.hmac&&d.hmac.state!=="n/a"?`- **Signature:** ${d.hmac.state}`:"",d.note?`- **Note:** ${d.note}`:"",rows.length?"\n| Field | Value |\n|---|---|\n"+rows.join("\n"):"",
+    "\n<details><summary>Request body</summary>\n\n```json\n"+pretty(d.reqBody)+"\n```\n</details>","\n<details><summary>Backend response</summary>\n\n```json\n"+pretty(d.respBody||d.error||"")+"\n```\n</details>"].filter(Boolean).join("\n")}
+const dl=(d,part)=>`/api/flows/${encodeURIComponent(d.id)}/download?part=${part}`;
+function journeyFor(d){const k=jkey(d);const mref=d.summary&&d.summary.merchantReference;if(!k&&!mref)return[];
+  return all().filter(f=>(k&&jkey(f)===k)||(mref&&f.summary&&f.summary.merchantReference===mref)).sort((a,b)=>a.t-b.t)}
+function renderDetail(){if(S.cmp&&S.cmpWith)return renderCompare();const d=S.detail;
+  if(!d){$("detail").innerHTML=`<div class="state"><h3>${S.flows.size?"Select a request":"Nothing selected yet"}</h3><div>${S.flows.size?"Pick one on the left, or use ↑ ↓.":"The newest request opens here automatically."}</div></div>`;return}
+  const [cls,ic,msg,kind]=explain(d),s=d.summary,ref=s&&(s.pspReference||s.id),j=journeyFor(d);
+  $("detail").innerHTML=`
+  <div class="dh"><h1><button class="ghost icon" id="bPin" title="${d.pinned?"Unpin":"Pin"} (p)" aria-pressed="${d.pinned}">${ico(d.pinned?"starf":"star")}</button>${esc(title(d))}${tags(d,true)}</h1>
+   <div class="actions"><button class="primary" id="bReplay" title="Send this exact request to your backend again (r)">${ico("replay")}Replay</button>
+    <button id="bEdit" title="Change the body or headers, then send (e)">${ico("edit")}Edit &amp; resend</button>
+    <button id="bCmp" title="Diff this request against another (c)">${ico("diff")}Compare</button>
+    <details class="menu"><summary class="btn">${ico("copy")}Copy${ico("chev")}</summary><div class="items">
+      <button data-c="reqBody">${ico("copy")}Request body</button><button data-c="respBody">${ico("copy")}Response body</button><button data-c="reqHeaders">${ico("copy")}Request headers</button><div class="sep"></div>
+      <button data-c="curl">${ico("copy")}As cURL</button><button data-c="fetch">${ico("copy")}As fetch()</button><button data-c="md">${ico("copy")}As Markdown <small>for Jira</small></button>
+      <button data-c="exchange">${ico("copy")}Full exchange <small>JSON</small></button>${ref?`<div class="sep"></div><button data-c="ref">${ico("copy")}${s.pspReference?"PSP reference":"Event ID"}</button>`:""}
+      <button data-c="url">${ico("copy")}Public URL of this path</button></div></details>
+    <details class="menu"><summary class="btn">${ico("dl")}${ico("chev")}</summary><div class="items"><div class="cap">Download</div>
+      <a href="${dl(d,"request")}" download>${ico("dl")}Request body</a>${d.status?`<a href="${dl(d,"response")}" download>${ico("dl")}Response body</a>`:""}
+      <a href="${dl(d,"exchange")}" download>${ico("dl")}Full exchange <small>JSON</small></a></div></details></div></div>
+  <div class="dpath"><span class="m">${esc(d.method)}</span> ${esc(d.path)}</div>
+  <div class="facts"><span class="code ${codeCls(d)}">${esc(codeTxt(d))}${d.reason?" "+esc(d.reason):""}</span>
+   <span class="pill">${ico("clock")}<b>${esc(fms(d.ms))}</b></span><span class="pill">Received <b>${esc(new Date(d.t*1000).toLocaleString())}</b></span>
+   <span class="pill">Body <b>${esc(bytes(d.size))}</b></span><span class="pill">From <b>${esc(d.from)}</b></span>${hmacLine(d.hmac)}</div>
+  <div class="explain ${cls}">${ico(ic)}<div class="grow">${msg}</div>${kind==="held"?`<button class="primary" id="bRelease">${ico("play")}Release</button><button class="danger" id="bDrop">${ico("x")}Drop</button>`:""}</div>
+  <div class="notebox"><textarea id="note" placeholder="Add a note… (saved automatically, searchable with note:)" rows="1">${esc(d.note)}</textarea></div>
+  ${j.length>1?`<section><header><h4>${ico("route")} Payment journey</h4><span class="faint" style="font-size:12px">${j.length} webhooks for this payment</span><span class="tools"><button class="ghost" id="jFilter">${ico("search")}Show only these</button></span></header>
+    <ol class="timeline">${j.map(f=>{const o=outcome(f);return `<li data-id="${esc(f.id)}" class="${f.id===d.id?"cur":""}"><span class="bullet" style="background:${o?COLORS[o]:"var(--faint)"}"></span><span class="tl-ev">${esc(f.summary.event)} ${tags(f,false)}<span class="faint mono" style="font-weight:400;font-size:12px">${esc(f.summary.pspReference||"")}</span></span><span class="meta">${clock(f.t)} · ${esc(codeTxt(f))}</span></li>`}).join("")}</ol></section>`:""}
+  ${s?`<section><header><h4>${s.kind==="adyen"?"Adyen notification":"Event"}</h4></header><dl class="kv">${kv(s)}</dl></section>`:""}
+  <section><header><h4>Request body${d.reqCut?" · truncated":""}</h4><span class="tools"><button class="ghost" data-c="reqBody">${ico("copy")}Copy</button><a class="btn ghost" href="${dl(d,"request")}" download>${ico("dl")}Download</a></span></header>
+    <pre>${d.reqBody?hlJSON(d.reqBody):'<span class="muted">empty</span>'}</pre></section>
+  <section><header><h4>Backend response</h4>${d.status?`<span class="code ${codeCls(d)}" style="min-width:0">${esc(d.status)}</span>`:""}${d.respCut?'<span class="muted">truncated</span>':""}
+    <span class="tools"><button class="ghost" data-c="respBody">${ico("copy")}Copy</button>${d.status?`<a class="btn ghost" href="${dl(d,"response")}" download>${ico("dl")}Download</a>`:""}</span></header>
+    <pre>${d.respBody?hlJSON(d.respBody):d.error?esc(d.error):'<span class="muted">empty</span>'}</pre></section>
+  ${S.status.logs&&S.status.logs.length?`<section class="logs" id="logs"><header><h4>${ico("log")} Backend logs</h4><span class="tabs" id="logTabs"></span><span class="tools"><label class="check" style="font-size:12px!important"><input type="checkbox" id="logNoise" ${S.logNoise?"checked":""}> hide DB noise</label><button class="ghost" id="logLoad">${ico("replay")}Refresh</button></span></header><div id="logBody"><pre class="muted">Loading…</pre></div></section>`:""}
+  <section><details class="hd"><summary>Request headers (${d.reqHeaders.length})</summary>${headersTable(d.reqHeaders)}</details></section>
+  <section><details class="hd"><summary>Response headers (${d.respHeaders.length})</summary>${headersTable(d.respHeaders)}</details></section>`;
+  if($("logs"))loadLogs(d.id)}
+/* logs */
+async function loadLogs(id,force){if(!force&&S.logs[id]){renderLogs(id);return}
+  try{S.logs[id]=await api(`/api/flows/${id}/logs`)}catch(e){S.logs[id]={error:e.message,files:[]}}if(S.detail&&S.detail.id===id)renderLogs(id)}
+function renderLogs(id){const L=S.logs[id],body=$("logBody"),tabs=$("logTabs");if(!body||!L)return;
+  if(L.error){body.innerHTML=`<pre class="lg-err">${esc(L.error)}</pre>`;return}
+  const items=[];for(const f of L.files){items.push({k:f.file+":m",label:`${f.file} · mentions`,lines:f.mentions,f},{k:f.file+":a",label:`${f.file} · around this time`,lines:f.around,f})}
+  const noise=/\[(DbMetrics|TypeORM)\]/,filt=x=>S.logNoise?x.filter(l=>!noise.test(l)):x;
+  let cur=S.logTab[id]||(items.find(i=>i.k.endsWith(":m")&&filt(i.lines).length)||items.find(i=>filt(i.lines).length)||items[0]||{}).k;
+  tabs.innerHTML=items.map(i=>`<button data-k="${esc(i.k)}" aria-pressed="${i.k===cur}" title="${i.k.endsWith(":m")?"Lines mentioning "+esc(L.refs.join(", ")||"(no references)"):"Logged 3 s before to 15 s after the request"}">${esc(i.label)} <span class="faint">${filt(i.lines).length}</span></button>`).join("");
+  const it=items.find(i=>i.k===cur);if(!it){body.innerHTML=`<pre class="muted">No log files configured.</pre>`;return}
+  if(it.f.missing){body.innerHTML=`<pre class="muted">${esc(it.f.file)} not found.</pre>`;return}
+  const ls=filt(it.lines);
+  body.innerHTML=ls.length?`<pre>${ls.map(l=>`<span class="${/\bERROR\b/.test(l)?"lg-err":/\bWARN\b/.test(l)?"lg-warn":noise.test(l)?"lg-dim":""}">${mark(esc(l))}</span>`).join("\n")}</pre>`:
+    `<pre class="muted">${it.k.endsWith(":m")?(L.refs.length?"No lines mention "+esc(L.refs.join(", ")):"This request has no PSP or merchant reference to look for."):"Nothing logged around this request."}</pre>`;
+  tabs.onclick=e=>{const b=e.target.closest("button");if(b){S.logTab[id]=b.dataset.k;renderLogs(id)}}}
+/* compare */
+function stable(o){return Array.isArray(o)?o.map(stable):o&&typeof o==="object"?Object.fromEntries(Object.keys(o).sort().map(k=>[k,stable(o[k])])):o}
+function canon(t){try{return JSON.stringify(stable(JSON.parse(t)),null,2)}catch{return t||""}}
+function diffLines(a,b){const A=a.split("\n"),B=b.split("\n"),n=A.length,m=B.length;if(n*m>6e6)return null;
+  const dp=Array.from({length:n+1},()=>new Uint32Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=A[i]===B[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const out=[];let i=0,j=0;while(i<n&&j<m){if(A[i]===B[j]){out.push([" ",A[i]]);i++;j++}else if(dp[i+1][j]>=dp[i][j+1])out.push(["-",A[i++]]);else out.push(["+",B[j++]])}
+  while(i<n)out.push(["-",A[i++]]);while(j<m)out.push(["+",B[j++]]);return out}
+function diffHtml(a,b){const d=diffLines(a,b);if(!d)return`<div class="gap">Too large to diff.</div>`;if(!d.some(x=>x[0]!==" "))return`<div class="gap">Identical.</div>`;
+  const out=[];let run=[];const flush=()=>{if(run.length>6){out.push(...run.slice(0,3),`<div class="gap">… ${run.length-6} unchanged lines …</div>`,...run.slice(-3))}else out.push(...run);run=[]};
+  for(const [t,l] of d){if(t===" "){run.push(`<div>  ${esc(l)}</div>`)}else{flush();out.push(`<div class="${t==="+"?"a":"d"}">${t} ${esc(l)}</div>`)}}flush();return out.join("")}
+function renderCompare(){const A=S.cmpWith.a,B=S.cmpWith.b,t=S.cmpTab;
+  const pair={req:[canon(A.reqBody),canon(B.reqBody)],resp:[canon(A.respBody||A.error||""),canon(B.respBody||B.error||"")],hdr:[headersText(A.reqHeaders.slice().sort()),headersText(B.reqHeaders.slice().sort())]}[t];
+  $("detail").innerHTML=`<div class="dh"><h1>${ico("diff")} Compare</h1><div class="actions"><button id="cmpSwap">Swap</button><button class="primary" id="cmpExit">Done</button></div></div>
+   <div class="facts" style="margin-top:10px"><span class="tag bad">−</span><b>${esc(title(A))}</b><span class="faint">${clock(A.t)} · ${esc(codeTxt(A))}</span><span style="width:16px"></span><span class="tag ok">+</span><b>${esc(title(B))}</b><span class="faint">${clock(B.t)} · ${esc(codeTxt(B))}</span></div>
+   <section><header><span class="logs"><span class="tabs" id="cmpTabs"><button data-t="req" aria-pressed="${t==="req"}">Request body</button><button data-t="resp" aria-pressed="${t==="resp"}">Response</button><button data-t="hdr" aria-pressed="${t==="hdr"}">Request headers</button></span></span><span class="tools faint" style="font-size:12px">JSON keys sorted so only real changes show</span></header><div class="diff">${diffHtml(pair[0],pair[1])}</div></section>`;
+  $("cmpTabs").onclick=e=>{const b=e.target.closest("button");if(b){S.cmpTab=b.dataset.t;renderCompare()}};
+  $("cmpExit").onclick=()=>{const id=S.cmpWith.b.id;S.cmp=null;S.cmpWith=null;select(id)};$("cmpSwap").onclick=()=>{S.cmpWith={a:B,b:A};renderCompare()}}
+async function startCompare(){if(!S.detail)return;S.cmp=S.detail.id;S.cmpPick=true;S.cmpWith=null;if(S.view!=="requests")setView("requests");renderList();toast("Now pick the request to compare with")}
+/* detail actions */
+async function replay(){if(!S.detail)return;try{const r=await post(`/api/flows/${S.detail.id}/replay`);S.pendingSel=r.id;toast("Replayed. Opening the result…")}catch(e){toast("Replay failed: "+e.message)}}
+async function togglePin(){const d=S.detail;if(!d)return;await post(`/api/flows/${d.id}/pin`,{pinned:!d.pinned});d.pinned=!d.pinned;renderDetail();toast(d.pinned?"Pinned":"Unpinned")}
+let noteT;
+$("detail").addEventListener("input",e=>{if(e.target.id!=="note"||!S.detail)return;const id=S.detail.id,v=e.target.value;S.detail.note=v;clearTimeout(noteT);noteT=setTimeout(()=>post(`/api/flows/${id}/note`,{note:v}).catch(()=>toast("Note not saved")),500)});
+$("detail").addEventListener("change",e=>{if(e.target.id==="logNoise"){S.logNoise=e.target.checked;renderLogs(S.detail.id)}});
+$("detail").addEventListener("click",async e=>{const dd=e.target.closest("dd.copy");if(dd){copy(dd.dataset.copy,"Copied "+dd.dataset.copy);return}
+  const li=e.target.closest(".timeline li");if(li){select(li.dataset.id);return}
+  const id=e.target.closest("button,a")?.id;const d=S.detail;
+  if(id==="bReplay")return replay();if(id==="bEdit")return openEditor(d);if(id==="bCmp")return startCompare();if(id==="bPin")return togglePin();
+  if(id==="bRelease"||id==="bDrop"){try{await post(`/api/flows/${d.id}/${id==="bRelease"?"release":"drop"}`);toast(id==="bRelease"?"Released to the backend":"Dropped")}catch(err){toast(err.message)}return}
+  if(id==="logLoad")return loadLogs(d.id,true);if(id==="jFilter"){setQuery("psp:"+jkey(d));return}
+  const b=e.target.closest("[data-c]");if(!b||!d)return;const c=b.dataset.c;b.closest("details")?.removeAttribute("open");
+  if(c==="reqBody")copy(d.reqBody,"Request body copied");else if(c==="respBody")copy(d.respBody||d.error||"","Response body copied");
+  else if(c==="reqHeaders")copy(headersText(d.reqHeaders),"Headers copied");else if(c==="curl")copy(curl(d),"cURL copied (sends through the inspector)");
+  else if(c==="fetch")copy(fetchSnippet(d),"fetch() copied");else if(c==="md")copy(markdown(d),"Markdown copied");
+  else if(c==="exchange")copy(await (await fetch(dl(d,"exchange"))).text(),"Full exchange copied");
+  else if(c==="ref")copy(d.summary.pspReference||d.summary.id,"Reference copied");else if(c==="url")copy((S.status.publicUrl||"")+d.path,"Public URL copied")});
+async function select(id,keep){S.sel=id;
+  if(S.cmpPick&&S.cmp&&id!==S.cmp){S.cmpPick=false;try{const [a,b]=await Promise.all([api(`/api/flows/${S.cmp}`),api(`/api/flows/${id}`)]);S.cmpWith={a,b};S.cmpTab="req"}catch{S.cmp=null}renderList();renderDetail();return}
+  for(const r of document.querySelectorAll(".row"))r.setAttribute("aria-selected",r.dataset.id===id);
+  try{const d=await api(`/api/flows/${id}`);if(S.sel!==id)return;
+    const open=[...document.querySelectorAll("#detail details.hd")].map(x=>x.open),focusNote=document.activeElement&&document.activeElement.id==="note";
+    if(keep&&focusNote)return;S.detail=d;if(!(S.cmp&&S.cmpWith))renderDetail();if(keep)document.querySelectorAll("#detail details.hd").forEach((x,i)=>x.open=!!open[i])}
+  catch{S.detail=null;renderDetail()}}
+
+/* ── composer ── */
+const ADYEN_EVENTS=["AUTHORISATION","CAPTURE","CAPTURE_FAILED","CANCELLATION","REFUND","REFUND_FAILED","CANCEL_OR_REFUND","AUTHORISATION_ADJUSTMENT","CHARGEBACK","OFFER_CLOSED"];
+const PLATFORM=["balancePlatform.transfer.created","balancePlatform.transfer.updated","balancePlatform.transaction.created"];
+const FOLLOW_UP=new Set(["CAPTURE","CAPTURE_FAILED","CANCELLATION","REFUND","REFUND_FAILED","CANCEL_OR_REFUND","AUTHORISATION_ADJUSTMENT","CHARGEBACK"]);
+const DEC={JPY:0,KRW:0,VND:0,CLP:0,ISK:0,BHD:3,KWD:3,OMR:3,JOD:3,TND:3};
+const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x%32]).join("");
+let C={mode:"new",base:null,source:null,dirty:false};
+$("fTpl").innerHTML=`<optgroup label="Adyen payment notification">${ADYEN_EVENTS.map(e=>`<option value="a:${e}">${e}</option>`).join("")}</optgroup><optgroup label="Adyen balance platform">${PLATFORM.map(e=>`<option value="p:${e}">${e}</option>`).join("")}</optgroup><option value="raw">Blank request</option>`;
+function selectedAdyen(){const d=S.detail;return d&&d.summary&&d.summary.kind==="adyen"?d:null}
+function lastAccount(){for(const f of all())if(f.summary&&f.summary.merchantAccount)return f.summary.merchantAccount;return "TestMerchantAccount"}
+function openComposer(){C={mode:"new",base:null,source:null};const sel=selectedAdyen();$("cTitle").textContent="New webhook";$("cTemplate").hidden=false;
+  $("fBase").disabled=!sel;$("fBase").checked=!!sel;$("fBaseLbl").textContent=sel?`Start from the selected ${sel.summary.event} (keeps its additionalData and metadata)`:"Start from the selected webhook's body (select an Adyen webhook first)";
+  const s=sel&&sel.summary;$("fTpl").value=s?"a:CAPTURE":"a:AUTHORISATION";$("fSuccess").value="true";
+  $("fCur").value=s&&s.amount?s.amount.split(" ")[0]:"USD";$("fAmt").value=s&&s.amount?s.amount.split(" ")[1].replace(/,/g,""):"10.00";
+  $("fMref").value=s&&s.merchantReference||"test-"+rnd(6).toLowerCase();$("fPsp").value=rnd(16);$("fOrig").value=s?(s.pspReference||""):"";
+  $("fAcct").value=s&&s.merchantAccount||lastAccount();$("fReason").value="";$("fMethod").value="POST";$("fHeaders").value="Content-Type: application/json";
+  $("fSign").checked=(S.status.hmacKeys||[]).length>0;buildBody();showModal()}
+function openEditor(d){if(!d)return;C={mode:"edit",source:d.id};$("cTitle").textContent="Edit & resend";$("cTemplate").hidden=true;
+  $("fMethod").value=d.method;$("fPath").value=d.path;$("fHeaders").value=headersText(d.reqHeaders.filter(([k])=>!SKIP.test(k)&&k.toLowerCase()!=="hmacsignature"));
+  $("fBody").value=pretty(d.reqBody);$("fSign").checked=!!(d.hmac&&["valid","invalid","missing"].includes(d.hmac.state));
+  $("fBodyHint").textContent="edit anything; the original stays in the list";updateSignNote();showModal()}
+function showModal(){$("fPort").textContent=S.status.backendPort||3001;updateSignNote();$("composer").showModal();(C.mode==="new"?$("fTpl"):$("fBody")).focus()}
+function buildBody(){const tpl=$("fTpl").value;if(C.mode!=="new")return;$("fBodyHint").textContent="generated from the fields above; edit freely before sending";
+  if(tpl==="raw"){$("fPath").value=$("fPath").value||"/api/";$("fBody").value="{\n  \n}";return}
+  const [kind,ev]=tpl.split(":"),cur=($("fCur").value||"USD").toUpperCase(),dec=DEC[cur]??2,value=Math.round(parseFloat($("fAmt").value||"0")*10**dec);
+  if(kind==="p"){$("fPath").value="/api/webhook/platform";
+    $("fBody").value=JSON.stringify({environment:"test",type:ev,data:{id:$("fPsp").value,status:ev.endsWith("created")?"received":"booked",amount:{currency:cur,value},reference:$("fMref").value,balancePlatform:"TestBalancePlatform",createdAt:new Date().toISOString()}},null,2);return}
+  $("fPath").value="/api/webhook/payment-webhook/adyen";
+  const sel=$("fBase").checked&&selectedAdyen();let body,item;
+  if(sel){try{body=JSON.parse(sel.reqBody)}catch{}}
+  if(!body||!Array.isArray(body.notificationItems)||!body.notificationItems[0]){body={live:"false",notificationItems:[{NotificationRequestItem:{}}]}}
+  body.notificationItems=[body.notificationItems[0]];item=body.notificationItems[0].NotificationRequestItem||(body.notificationItems[0].NotificationRequestItem={});
+  const ad=Object.assign({},item.additionalData||{});delete ad.hmacSignature;
+  Object.assign(item,{eventCode:ev,success:$("fSuccess").value,amount:{currency:cur,value},merchantAccountCode:$("fAcct").value,merchantReference:$("fMref").value,
+    pspReference:$("fPsp").value,eventDate:new Date().toISOString().replace(/\.\d+Z$/,"+00:00")});
+  const orig=$("fOrig").value.trim();if(orig&&FOLLOW_UP.has(ev))item.originalReference=orig;else delete item.originalReference;
+  const reason=$("fReason").value.trim();if(reason)item.reason=reason;else delete item.reason;
+  if(Object.keys(ad).length)item.additionalData=ad;else delete item.additionalData;
+  if(body.live===undefined)body.live="false";$("fBody").value=JSON.stringify(body,null,2)}
+function updateSignNote(){const keys=S.status.hmacKeys||[];$("fSign").disabled=!keys.length;
+  $("fSignNote").textContent=keys.length?`Keys found: ${keys.join(", ")}`:"No Adyen HMAC keys found in apps/backend/.env, so the request goes unsigned."}
+for(const id of ["fTpl","fSuccess","fCur","fAmt","fMref","fPsp","fOrig","fAcct","fReason","fBase"])$(id).addEventListener(id==="fTpl"||id==="fSuccess"||id==="fBase"?"change":"input",buildBody);
+$("fTpl").addEventListener("change",()=>{const ev=$("fTpl").value.split(":")[1];if(ev&&!FOLLOW_UP.has(ev))$("fOrig").value=$("fOrig").value;$("fPsp").value=rnd(16);buildBody()});
+$("fFormat").onclick=()=>{try{$("fBody").value=JSON.stringify(JSON.parse($("fBody").value),null,2)}catch{toast("Body is not valid JSON")}};
+$("cForm").addEventListener("submit",async e=>{if(e.submitter&&e.submitter.value!=="send")return;e.preventDefault();
+  const path=$("fPath").value.trim();if(!path.startsWith("/")){toast("Path must start with /");$("fPath").focus();return}
+  const headers=$("fHeaders").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(":");return i<0?[l,""]:[l.slice(0,i).trim(),l.slice(i+1).trim()]});
+  $("fSend").disabled=true;
+  try{const r=await post("/api/send",{method:$("fMethod").value,path,headers,body:$("fBody").value,sign:$("fSign").checked&&!$("fSign").disabled,origin:C.mode==="edit"?"edit":"composer",source:C.source});
+    S.pendingSel=r.id;$("composer").close();toast(r.signed?`Sent (${r.signed})`:"Sent")}catch(err){toast("Send failed: "+err.message)}finally{$("fSend").disabled=false}});
+
+/* ── search & filters ── */
+let st;function runSearch(){clearTimeout(st);st=setTimeout(doSearch,180)}
+async function doSearch(){const q=[S.q,PRESET[S.preset]].filter(Boolean).join(" ");
+  if(!q)S.match=null;else{try{S.match=new Set((await api("/api/search?q="+encodeURIComponent(q))).ids)}catch{}}
+  renderList();syncExport();if(S.detail&&!S.cmpWith)renderDetail()}
+function syncExport(){const q=[S.q,PRESET[S.preset]].filter(Boolean).join(" ");for(const a of document.querySelectorAll("#exportMenu a"))a.href=`/api/export?format=${a.dataset.fmt}`+(a.dataset.all?"":"&q="+encodeURIComponent(q))}
+function setQuery(q){$("q").value=q;S.q=q.trim();if(S.view!=="requests"&&/psp:/.test(q))setView("requests");runSearch()}
+function resetFilters(){setPreset("all");setQuery("")}
+function setPreset(p){S.preset=p;for(const b of document.querySelectorAll("[data-p]"))b.setAttribute("aria-pressed",b.dataset.p===p);runSearch()}
+function setView(v){S.view=v;for(const b of document.querySelectorAll("[data-v]"))b.setAttribute("aria-pressed",b.dataset.v===v);renderList()}
+$("q").addEventListener("input",e=>{S.q=e.target.value.trim();runSearch()});
+$("q").addEventListener("keydown",e=>{if(e.key==="Escape"){if($("help").classList.contains("show"))$("help").classList.remove("show");else setQuery("");$("q").blur()}});
+$("helpBtn").onclick=e=>{e.stopPropagation();$("help").classList.toggle("show")};
+$("help").addEventListener("click",e=>{const c=e.target.closest("code");if(!c)return;setQuery((S.q?S.q+" ":"")+c.textContent);$("q").focus()});
+document.querySelector("[data-p]").parentElement.addEventListener("click",e=>{const b=e.target.closest("button");if(b)setPreset(b.dataset.p)});
+document.querySelector("[data-v]").parentElement.addEventListener("click",e=>{const b=e.target.closest("button");if(b)setView(b.dataset.v)});
+document.addEventListener("click",e=>{if(!e.target.closest(".search"))$("help").classList.remove("show");for(const m of document.querySelectorAll("details.menu[open]"))if(!m.contains(e.target))m.removeAttribute("open")});
+
+/* ── list interactions & keys ── */
+$("list").addEventListener("click",e=>{const r=e.target.closest(".row");if(r){select(r.dataset.id);return}const j=e.target.closest(".jrow");if(j){setView("requests");setQuery("psp:"+j.dataset.key)}});
+$("list").addEventListener("keydown",e=>{const r=e.target.closest(".row,.jrow");if(r&&(e.key==="Enter"||e.key===" ")){r.click();e.preventDefault()}});
+function move(n){const rows=[...document.querySelectorAll(".row")];if(!rows.length)return;const i=rows.findIndex(r=>r.dataset.id===S.sel);const t=rows[Math.max(0,Math.min(rows.length-1,i<0?0:i+n))];select(t.dataset.id);t.scrollIntoView({block:"nearest"});t.focus({preventScroll:true})}
+document.addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey||$("composer").open)return;
+  const k=e.key;if(k==="ArrowDown"||k==="j"){move(1);e.preventDefault()}else if(k==="ArrowUp"||k==="k"){move(-1);e.preventDefault()}
+  else if(k==="r")replay();else if(k==="e")openEditor(S.detail);else if(k==="c")startCompare();else if(k==="p")togglePin();else if(k==="n")openComposer();
+  else if(k==="/"){$("q").focus();e.preventDefault()}else if(k==="Escape"&&(S.cmp||S.cmpPick)){S.cmp=null;S.cmpPick=false;S.cmpWith=null;renderList();renderDetail()}});
+$("clear").onclick=async()=>{if(!confirm("Remove all requests from the inspector, including its saved history?"))return;await post("/api/clear");S.sel=null;S.detail=null;S.logs={};renderDetail();toast("Cleared")};
+$("pub").onclick=()=>S.status.publicUrl&&copy(S.status.publicUrl,"Public URL copied");
+$("newBtn").onclick=openComposer;
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=await api("/api/import",{method:"POST",body:await f.arrayBuffer(),headers:{"Content-Type":"application/octet-stream"}});toast(`Imported ${r.imported} request${r.imported===1?"":"s"}`)}catch(err){toast("Import failed: "+err.message)}e.target.value=""};
+function paintTheme(){const t=document.documentElement.dataset.theme;$("themeBtn").innerHTML=ico(t==="dark"?"sun":"moon")}
+$("themeBtn").onclick=()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;localStorage.setItem("wi-theme",t);paintTheme()};
+/* mode */
+$("modeMenu").addEventListener("click",async e=>{const b=e.target.closest("[data-mode]");if(!b)return;$("modeMenu").removeAttribute("open");
+  try{const r=await post("/api/mode",{kind:b.dataset.mode,status:b.dataset.status,delay:b.dataset.delay});S.status.mode=r.mode;paintMode()}catch(err){toast(err.message)}});
+$("modeOff").onclick=async()=>{const r=await post("/api/mode",{kind:"forward"});S.status.mode=r.mode;paintMode()};
+function paintMode(){const m=S.status.mode||{kind:"forward"},txt={forward:"Forwarding",fail:`Answering ${m.status}`,delay:`Delaying ${m.delay}s`,hold:"Holding requests"}[m.kind];
+  $("mtxt").textContent=txt;$("mdot").className="dot "+(m.kind==="forward"?"up":"warn");
+  $("modeBanner").classList.toggle("show",m.kind!=="forward");
+  $("modeText").innerHTML={fail:`Failure testing is on: every incoming request gets <b>HTTP ${m.status}</b> from the inspector and never reaches your backend. Adyen will retry these.`,
+    delay:`Failure testing is on: every incoming request waits <b>${m.delay} s</b> before it reaches your backend.`,hold:"Failure testing is on: incoming requests are <b>held</b> until you release or drop them in the detail pane."}[m.kind]||"";
+  for(const b of document.querySelectorAll("[data-mode]"))b.setAttribute("aria-checked",b.dataset.mode===m.kind&&(!b.dataset.status||+b.dataset.status===m.status)&&(!b.dataset.delay||+b.dataset.delay===m.delay))}
+/* alerts */
+function paintBell(){$("bellBtn").innerHTML=ico(S.alerts?"bell":"bellx");$("bellBtn").title=S.alerts?"Alerts on: notify when a webhook fails":"Alert me when a webhook fails"}
+$("bellBtn").onclick=async()=>{if(!S.alerts&&"Notification" in window&&Notification.permission!=="granted"){const p=await Notification.requestPermission();if(p!=="granted"){toast("Browser notifications are blocked; the tab title will still count failures")}}
+  S.alerts=!S.alerts;localStorage.setItem("wi-alerts",S.alerts?"1":"0");paintBell();toast(S.alerts?"Alerts on":"Alerts off")};
+const FAV=$("favicon").href;
+function paintTitle(){document.title=(S.unseen?`(${S.unseen}) `:"")+"Webhook Inspector";
+  if(!S.unseen){$("favicon").href=FAV;return}const svg=document.querySelector(".brand svg").outerHTML.replace("</svg>",'<circle cx="26" cy="6" r="6" fill="#dc3c3d" stroke="#0b0f14" stroke-width="1.5"/></svg>');
+  $("favicon").href="data:image/svg+xml,"+encodeURIComponent(svg)}
+function alertFor(f){if(S.notified.has(f.id)||f.origin!=="tunnel"||f.restored)return;const o=outcome(f);if(o!=="crit"&&o!=="warn")return;S.notified.add(f.id);
+  if(document.hidden){S.unseen++;paintTitle()}
+  if(S.alerts&&"Notification" in window&&Notification.permission==="granted"){const n=new Notification(`${title(f)}: ${o==="crit"?(f.error?"backend didn't answer":"HTTP "+f.status):"Adyen reports failure"}`,{body:(f.summary&&(f.summary.merchantReference||f.summary.pspReference))||f.path,icon:"/favicon.svg",tag:f.id});
+    n.onclick=()=>{window.focus();select(f.id);n.close()}}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){S.unseen=0;paintTitle()}});
+
+/* ── live updates ── */
+async function pollFlows(){let wait=0;
+  try{const d=await api(`/api/flows?since=${S.v}${S.loaded?"&wait=1":""}`);$("conn").classList.remove("show");
+    if(d.reset){S.flows.clear();S.logs={}}const first=!S.loaded;
+    for(const f of d.flows){S.flows.set(f.id,f);if(first)S.notified.add(f.id);else alertFor(f)}
+    S.ids=d.ids;const keep=new Set(d.ids);for(const id of [...S.flows.keys()])if(!keep.has(id))S.flows.delete(id);S.loaded=true;S.v=d.v;
+    if(d.flows.length||d.reset||first){if(S.q||S.preset!=="all")await doSearch();else renderList();
+      if(S.pendingSel&&S.flows.has(S.pendingSel)){const id=S.pendingSel;S.pendingSel=null;select(id);document.querySelector(`.row[data-id="${id}"]`)?.scrollIntoView({block:"nearest"})}
+      else{const top=document.querySelector(".row");if(!S.sel&&top)select(top.dataset.id);else if(S.sel&&!S.flows.has(S.sel)){S.sel=null;S.detail=null;renderDetail()}
+        else if(S.sel&&d.flows.some(f=>f.id===S.sel))select(S.sel,true)}}}
+  catch{$("conn").classList.add("show");wait=2000}setTimeout(pollFlows,wait)}
+async function pollStatus(){try{const st=await api("/api/status");S.status=st;$("pubv").textContent=st.publicUrl||"(not set)";
+    $("bdot").className="dot "+(st.backend?"up":"down");$("btxt").textContent=`Backend :${st.backendPort} ${st.backend?"up":"down"}`;$("adv").href=st.mitmwebUrl;paintMode();
+    if(!S.flows.size)renderList()}catch{}setTimeout(pollStatus,3000)}
+paintTheme();paintBell();syncExport();renderList();renderDetail();pollStatus();pollFlows();
+</script></body></html>

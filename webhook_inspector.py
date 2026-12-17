@@ -1,0 +1,919 @@
+"""Webhook Inspector: a webhook dashboard for the local tunnel, loaded into mitmweb with -s."""
+import asyncio
+import base64
+import csv
+import datetime
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import time
+from collections import OrderedDict
+from urllib.parse import urlsplit
+
+import tornado.web
+from mitmproxy import connection, ctx, flow, http
+from mitmproxy import io as mio
+from mitmproxy.addons.savehar import SaveHar
+
+MAX_FLOWS = 500
+MAX_BODY = 256 * 1024
+LOG_TAIL = 40 * 1024 * 1024
+PAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webhook_inspector.html")
+ZERO_DECIMAL = {"JPY", "KRW", "VND", "CLP", "ISK", "XOF", "XAF", "UGX", "PYG", "RWF", "KMF", "GNF", "DJF", "BIF", "XPF", "VUV"}
+THREE_DECIMAL = {"BHD", "KWD", "OMR", "JOD", "TND", "LYD", "IQD"}
+TOKEN_RE = re.compile(r'(-)?(?:([A-Za-z]+):)?("(?:[^"\\]|\\.)*"|\S+)')
+NUM_RE = re.compile(r"(>=|<=|>|<|=)?\s*(-?\d+(?:\.\d+)?)")
+LOG_TS = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4}), (\d{1,2}):(\d{2}):(\d{2})\s*([AP]M)")
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+FILTER_KEYS = {"event", "status", "method", "path", "psp", "ref", "success", "amount", "body", "resp", "response",
+               "header", "h", "field", "key", "ms", "is", "has", "from", "ip", "note", "hmac"}
+HMAC_KEYS = ("ADYEN_PAYMENT_HMAC_KEY", "ADYEN_PLATFORM_TRANSFER_HMAC_KEY", "ADYEN_PLATFORM_TRANSACTION_HMAC_KEY", "ADYEN_ONBOARDING_HMAC_KEY")
+
+LOGO = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Webhook Inspector">
+<rect width="32" height="32" rx="8" fill="#0f1c20"/>
+<rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" fill="none" stroke="#2dd4bf" stroke-opacity=".35" stroke-width="1.5"/>
+<path d="M5 17.5h4.5l2.6-6.5 4 12 3-8.5h3.4" fill="none" stroke="#2dd4bf" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="25.6" cy="14.5" r="2.9" fill="#fbbf24"/>
+</svg>"""
+
+LOCKED = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Webhook Inspector · locked</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0f14;color:#e6edf3;font:15px/1.5 system-ui,sans-serif}
+.card{max-width:440px;padding:32px;border:1px solid #232c37;border-radius:14px;background:#11161c;text-align:center}
+img{width:48px;height:48px}h1{font-size:18px;margin:14px 0 6px}p{color:#94a3b8;margin:0}code{color:#2dd4bf}</style></head>
+<body><div class="card"><img src="/favicon.svg" alt=""><h1>This inspector link has expired</h1>
+<p>Open the <code>Inspector:</code> link printed at the top of the <b>Run Tunnel WITH Inspector</b> terminal. It changes every time the task starts.</p></div></body></html>"""
+
+
+def amount_parts(amount):
+    if not isinstance(amount, dict) or amount.get("value") is None:
+        return None, None
+    cur = amount.get("currency") or ""
+    digits = 2
+    if cur in ZERO_DECIMAL:
+        digits = 0
+    elif cur in THREE_DECIMAL:
+        digits = 3
+    try:
+        major = int(amount["value"]) / 10 ** digits
+    except (TypeError, ValueError):
+        return None, None
+    return f"{cur} {major:,.{digits}f}".strip(), major
+
+
+def summarize(text):
+    """Pull the useful fields out of an Adyen standard notification or a typed platform event."""
+    try:
+        d = json.loads(text)
+    except (ValueError, TypeError):
+        return None, None
+    if not isinstance(d, dict):
+        return None, None
+    items = d.get("notificationItems")
+    if isinstance(items, list) and items and isinstance(items[0], dict):
+        it = items[0].get("NotificationRequestItem") or {}
+        ok = it.get("success")
+        label, major = amount_parts(it.get("amount"))
+        return {
+            "kind": "adyen",
+            "event": it.get("eventCode"),
+            "success": None if ok is None else str(ok).lower() == "true",
+            "amount": label,
+            "pspReference": it.get("pspReference"),
+            "originalReference": it.get("originalReference"),
+            "merchantReference": it.get("merchantReference"),
+            "merchantAccount": it.get("merchantAccountCode"),
+            "paymentMethod": it.get("paymentMethod"),
+            "reason": it.get("reason"),
+            "live": d.get("live"),
+            "items": len(items),
+        }, major
+    if isinstance(d.get("type"), str):
+        data = d.get("data") if isinstance(d.get("data"), dict) else {}
+        label, major = amount_parts(data.get("amount"))
+        return {
+            "kind": "event",
+            "event": d["type"],
+            "id": data.get("id"),
+            "status": data.get("status"),
+            "amount": label,
+            "reference": data.get("reference"),
+            "environment": d.get("environment"),
+        }, major
+    return None, None
+
+
+def js_str(v):
+    """String(v) as the backend's JavaScript verifier computes it."""
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return str(v)
+
+
+def adyen_item_sig(item, key):
+    amt = item.get("amount") if isinstance(item.get("amount"), dict) else {}
+    fields = (item.get("pspReference"), item.get("originalReference"), item.get("merchantAccountCode"),
+              item.get("merchantReference"), amt.get("value"), amt.get("currency"), item.get("eventCode"), item.get("success"))
+    msg = ":".join(js_str(f) for f in fields)
+    return base64.b64encode(hmac.new(key, msg.encode(), hashlib.sha256).digest()).decode()
+
+
+def sig_equal(a, b):
+    try:
+        return hmac.compare_digest(base64.b64decode(a), base64.b64decode(b))
+    except (ValueError, TypeError):
+        return False
+
+
+def platform_key_name(d, path):
+    t = d.get("type") if isinstance(d, dict) else None
+    if isinstance(t, str) and t.startswith("balancePlatform.transfer."):
+        return "ADYEN_PLATFORM_TRANSFER_HMAC_KEY"
+    if isinstance(t, str) and t.startswith("balancePlatform.transaction."):
+        return "ADYEN_PLATFORM_TRANSACTION_HMAC_KEY"
+    if "onboarding" in path.lower():
+        return "ADYEN_ONBOARDING_HMAC_KEY"
+    return None
+
+
+def walk(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            yield k, v
+            yield from walk(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from walk(v)
+
+
+def num_match(expr, x):
+    m = NUM_RE.fullmatch(expr.strip())
+    if not m or x is None:
+        return False
+    op, n = m.group(1) or "=", float(m.group(2))
+    return {"=": x == n, ">": x > n, "<": x < n, ">=": x >= n, "<=": x <= n}[op]
+
+
+def parse_query(q):
+    terms = []
+    for neg, key, val in TOKEN_RE.findall(q or ""):
+        if len(val) >= 2 and val[0] == val[-1] == '"':
+            val = val[1:-1].replace('\\"', '"')
+        key = key.lower()
+        if key and key not in FILTER_KEYS:
+            val, key = f"{key}:{val}", ""
+        if val:
+            terms.append((bool(neg), key, val))
+    return terms
+
+
+def slug(text):
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", text or "request").strip("-")[:60] or "request"
+
+
+def log_time(line, tz):
+    m = LOG_TS.search(line[:60])
+    if not m:
+        return None
+    mo, d, y, h, mi, s, ap = m.groups()
+    h = int(h) % 12 + (12 if ap == "PM" else 0)
+    return datetime.datetime(int(y), int(mo), int(d), h, int(mi), int(s), tzinfo=tz).timestamp()
+
+
+def scan_log(path, refs, t, before, after, tz):
+    """Lines that mention a reference, and lines logged around the request time; continuation lines follow their parent."""
+    res = {"file": os.path.basename(path), "mentions": [], "around": [], "missing": False}
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as fh:
+            fh.seek(max(0, size - LOG_TAIL))
+            data = fh.read().decode("utf-8", "replace")
+    except OSError:
+        res["missing"] = True
+        return res
+    kind = None
+    for raw in data.splitlines():
+        line = ANSI.sub("", raw).rstrip()
+        if not line:
+            continue
+        ts = log_time(line, tz)
+        if ts is not None:
+            if refs and any(r in line for r in refs):
+                kind = "mentions"
+            elif t - before <= ts <= t + after:
+                kind = "around"
+            else:
+                kind = None
+        elif refs and any(r in line for r in refs):
+            kind = "mentions"
+        if kind:
+            res[kind].append(line)
+    res["mentions"] = res["mentions"][-300:]
+    res["around"] = res["around"][:400]
+    return res
+
+
+class Base(tornado.web.RequestHandler):
+    public = False
+
+    def initialize(self, dash):
+        self.dash = dash
+
+    def prepare(self):
+        port = ctx.options.dash_port
+        if self.request.host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            raise tornado.web.HTTPError(403)  # blocks DNS rebinding
+        if self.request.method == "POST" and self.request.headers.get("X-Dash") != "1":
+            raise tornado.web.HTTPError(403)  # blocks cross-site form posts
+        token = ctx.options.web_password
+        if self.public or not token or hmac.compare_digest(self.get_cookie("wi_token", ""), token):
+            return
+        if isinstance(self, Index) and hmac.compare_digest(self.get_argument("token", ""), token):
+            self.set_cookie("wi_token", token, httponly=True, samesite="Strict")
+            self.redirect("/")
+            return
+        if isinstance(self, Index):
+            self.set_status(403)
+            self.set_header("Cache-Control", "no-store")
+            self.finish(LOCKED)
+            return
+        raise tornado.web.HTTPError(403)
+
+    def json(self, data):
+        self.set_header("Content-Type", "application/json")
+        self.set_header("Cache-Control", "no-store")
+        self.finish(json.dumps(data))
+
+    def body_json(self):
+        try:
+            return json.loads(self.request.body or b"{}")
+        except ValueError:
+            raise tornado.web.HTTPError(400, reason="Invalid JSON")
+
+    def attach(self, name, body, ctype):
+        self.set_header("Content-Type", ctype)
+        self.set_header("Content-Disposition", f'attachment; filename="{name}"')
+        self.set_header("Cache-Control", "no-store")
+        self.finish(body)
+
+    def meta(self, fid):
+        m = self.dash.flows.get(fid)
+        if not m:
+            raise tornado.web.HTTPError(404)
+        return m
+
+
+class Index(Base):
+    def get(self):
+        if self._finished:
+            return
+        with open(PAGE_FILE, encoding="utf-8") as fh:
+            page = fh.read()
+        self.set_header("Cache-Control", "no-store")
+        self.finish(page.replace("{{LOGO}}", LOGO))
+
+
+class Logo(Base):
+    public = True
+
+    def get(self):
+        self.set_header("Content-Type", "image/svg+xml")
+        self.set_header("Cache-Control", "max-age=86400")
+        self.finish(LOGO)
+
+
+class Flows(Base):
+    async def get(self):
+        since = int(self.get_argument("since", "0") or 0)
+        d = self.dash
+        if self.get_argument("wait", "") and since >= d.v and since >= d.reset_v:
+            try:
+                await asyncio.wait_for(d.changed.wait(), 25)  # long-poll: answer as soon as something changes
+            except TimeoutError:
+                pass
+        reset = since < d.reset_v
+        flows = [m["row"] for m in d.flows.values() if reset or m["v"] > since]
+        self.json({"v": d.v, "reset": reset, "ids": list(d.flows.keys()), "flows": flows})
+
+
+class Search(Base):
+    def get(self):
+        terms = parse_query(self.get_argument("q", ""))
+        self.json({"ids": [fid for fid, m in self.dash.flows.items() if self.dash.matches(m, terms)]})
+
+
+class Detail(Base):
+    def get(self, fid):
+        self.json(self.dash.detail(self.meta(fid)))
+
+
+class Download(Base):
+    def get(self, fid):
+        m = self.meta(fid)
+        part = self.get_argument("part", "exchange")
+        f, row = m["flow"], m["row"]
+        stamp = datetime.datetime.fromtimestamp(row["t"]).strftime("%H%M%S")
+        base = f"{slug((row['summary'] or {}).get('event') or row['path'].split('?')[0].rsplit('/', 1)[-1])}-{stamp}"
+        if part == "exchange":
+            self.attach(f"{base}-exchange.json", json.dumps(self.dash.exchange(m), indent=2), "application/json")
+            return
+        msg = f.request if part == "request" else f.response
+        if not msg:
+            raise tornado.web.HTTPError(404)
+        ctype = msg.headers.get("content-type", "application/octet-stream")
+        ext = "json" if "json" in ctype else "txt" if ctype.startswith("text/") else "bin"
+        self.attach(f"{base}-{part}.{ext}", msg.get_content(strict=False) or b"", ctype)
+
+
+class Logs(Base):
+    async def get(self, fid):
+        m = self.meta(fid)
+        s = m["row"]["summary"] or {}
+        refs = sorted({str(s.get(k)) for k in ("pspReference", "originalReference", "merchantReference", "id", "reference")
+                       if s.get(k) and len(str(s.get(k))) >= 6})
+        tz = datetime.timezone.utc if ctx.options.dash_log_tz.upper() == "UTC" else None
+        t = m["row"]["t"]
+        files = [p for p in ctx.options.dash_logs.split(",") if p.strip()]
+        results = await asyncio.gather(*(asyncio.to_thread(scan_log, p.strip(), refs, t, 3, 15, tz) for p in files))
+        self.json({"refs": refs, "files": results})
+
+
+class Export(Base):
+    def get(self):
+        terms = parse_query(self.get_argument("q", ""))
+        fmt = self.get_argument("format", "json")
+        metas = [m for m in self.dash.flows.values() if self.dash.matches(m, terms)]
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        if fmt == "csv":
+            out = io.StringIO()
+            w = csv.writer(out)
+            w.writerow(["time", "method", "path", "status", "duration_ms", "event", "success", "amount", "psp_reference",
+                        "original_reference", "merchant_reference", "hmac", "error", "origin", "pinned", "note"])
+            for m in metas:
+                r, s = m["row"], m["row"]["summary"] or {}
+                w.writerow([datetime.datetime.fromtimestamp(r["t"]).isoformat(timespec="seconds"), r["method"], r["path"], r["status"],
+                            r["ms"], s.get("event"), s.get("success"), s.get("amount"), s.get("pspReference"), s.get("originalReference"),
+                            s.get("merchantReference") or s.get("reference"), r["hmac"]["state"], r["error"], r["origin"], r["pinned"], r["note"]])
+            self.attach(f"webhooks-{stamp}.csv", out.getvalue(), "text/csv")
+        elif fmt == "har":
+            har = SaveHar().make_har([m["flow"] for m in metas if m["flow"].response])
+            self.attach(f"webhooks-{stamp}.har", json.dumps(har, indent=2), "application/json")
+        elif fmt == "ndjson":
+            body = "\n".join(json.dumps(self.dash.exchange(m)) for m in metas) + "\n"
+            self.attach(f"webhooks-{stamp}.ndjson", body, "application/x-ndjson")
+        else:
+            self.attach(f"webhooks-{stamp}.json", json.dumps([self.dash.exchange(m) for m in metas], indent=2), "application/json")
+
+
+class Replay(Base):
+    def post(self, fid):
+        f = self.meta(fid)["flow"].copy()
+        f.response = None
+        f.error = None
+        f.marked = ""
+        f.comment = ""
+        f.metadata = {"wi_origin": "replay", "wi_source": fid}
+        ctx.master.commands.call("replay.client", [f])
+        self.json({"ok": True, "id": f.id})
+
+
+class Send(Base):
+    def post(self):
+        b = self.body_json()
+        path = b.get("path") or "/"
+        if not path.startswith("/"):
+            raise tornado.web.HTTPError(400, reason="Path must start with /")
+        headers = [(str(k), str(v)) for k, v in b.get("headers") or [] if str(k).strip()]
+        body, sign_note = b.get("body") or "", None
+        if b.get("sign"):
+            body, headers, sign_note = self.dash.sign(body, headers, path)
+        f = self.dash.make_flow(b.get("method") or "POST", path, headers, body)
+        f.metadata = {"wi_origin": b.get("origin") or "composer", "wi_source": b.get("source")}
+        ctx.master.commands.call("replay.client", [f])
+        self.json({"ok": True, "id": f.id, "signed": sign_note})
+
+
+class Pin(Base):
+    def post(self, fid):
+        m = self.meta(fid)
+        m["flow"].marked = ":star:" if self.body_json().get("pinned") else ""
+        self.dash.touch(m, persist=True)
+        self.json({"ok": True})
+
+
+class Note(Base):
+    def post(self, fid):
+        m = self.meta(fid)
+        m["flow"].comment = str(self.body_json().get("note") or "")[:2000]
+        self.dash.touch(m, persist=True)
+        self.json({"ok": True})
+
+
+class Release(Base):
+    def post(self, fid, action):
+        f = self.meta(fid)["flow"]
+        if not f.intercepted:
+            raise tornado.web.HTTPError(409, reason="Request is not held")
+        if action == "drop":
+            f.kill()
+        f.resume()
+        self.dash.track(f)
+        self.dash.persist(f)
+        self.json({"ok": True})
+
+
+class Mode(Base):
+    def post(self):
+        b = self.body_json()
+        kind = b.get("kind") if b.get("kind") in ("forward", "fail", "delay", "hold") else "forward"
+        self.dash.mode = {"kind": kind, "status": int(b.get("status") or 500), "delay": float(b.get("delay") or 5)}
+        if kind != "hold":
+            for m in self.dash.flows.values():
+                if m["flow"].intercepted:
+                    m["flow"].resume()
+        self.json({"ok": True, "mode": self.dash.mode})
+
+
+class Import(Base):
+    def post(self):
+        n = self.dash.import_bytes(self.request.body)
+        self.json({"ok": True, "imported": n})
+
+
+class Clear(Base):
+    def post(self):
+        self.dash.clear()
+        self.json({"ok": True})
+
+
+class Status(Base):
+    async def get(self):
+        d = self.dash
+        port = d.backend_port()
+        up = False
+        try:
+            _, w = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), 0.5)
+            w.close()
+            up = True
+        except OSError:  # includes TimeoutError
+            pass
+        token = ctx.options.web_password
+        self.json({
+            "backend": up,
+            "backendPort": port,
+            "publicUrl": ctx.options.dash_public_url,
+            "listenPort": ctx.options.listen_port,
+            "mitmwebUrl": f"http://127.0.0.1:{ctx.options.web_port}/" + (f"?token={token}" if token else ""),
+            "mode": d.mode,
+            "hmacKeys": sorted(d.keys()),
+            "history": bool(ctx.options.dash_history),
+            "logs": [os.path.basename(p.strip()) for p in ctx.options.dash_logs.split(",") if p.strip()],
+        })
+
+
+class Dashboard:
+    def __init__(self):
+        self.flows = OrderedDict()
+        self.v = 0
+        self.reset_v = 0
+        self.server = None
+        self.changed = asyncio.Event()
+        self.mode = {"kind": "forward", "status": 500, "delay": 5}
+        self.history = None
+        self._keys, self._keys_mtime = {}, None
+
+    def load(self, loader):
+        loader.add_option("dash_port", int, 4040, "Webhook Inspector dashboard port.")
+        loader.add_option("dash_public_url", str, "", "Public tunnel URL shown in the dashboard.")
+        loader.add_option("dash_env_file", str, "", "Backend .env file to read Adyen HMAC keys from.")
+        loader.add_option("dash_logs", str, "", "Comma-separated log files to search for a request's logs.")
+        loader.add_option("dash_log_tz", str, "UTC", "Timezone of the log timestamps (UTC or local).")
+        loader.add_option("dash_history", str, "", "File that keeps requests across restarts.")
+
+    def running(self):
+        if self.server:
+            return
+        self.restore()
+        f = r"([0-9a-f\-]+)"
+        routes = [
+            (r"/", Index), (r"/favicon\.svg", Logo), (r"/favicon\.ico", Logo),
+            (r"/api/flows", Flows), (r"/api/search", Search), (r"/api/export", Export), (r"/api/send", Send),
+            (r"/api/import", Import), (r"/api/mode", Mode), (r"/api/clear", Clear), (r"/api/status", Status),
+            (rf"/api/flows/{f}", Detail), (rf"/api/flows/{f}/download", Download), (rf"/api/flows/{f}/logs", Logs),
+            (rf"/api/flows/{f}/replay", Replay), (rf"/api/flows/{f}/pin", Pin), (rf"/api/flows/{f}/note", Note),
+            (rf"/api/flows/{f}/(release|drop)", Release),
+        ]
+        app = tornado.web.Application([(p, h, {"dash": self}) for p, h in routes])
+        self.server = app.listen(ctx.options.dash_port, address="127.0.0.1")
+
+    def done(self):
+        if self.server:
+            self.server.stop()
+        if self.history:
+            self.history.close()
+
+    # ── history ──
+    def restore(self):
+        path = ctx.options.dash_history
+        if not path:
+            return
+        latest = OrderedDict()
+        if os.path.exists(path):
+            try:
+                with open(path, "rb") as fh:
+                    for f in mio.FlowReader(fh).stream():
+                        if isinstance(f, http.HTTPFlow):
+                            latest.pop(f.id, None)
+                            latest[f.id] = f
+            except Exception as e:  # a half-written last record must not stop startup
+                ctx.log.warn(f"Webhook Inspector: history partly unreadable ({e})")
+        kept = sorted(latest.values(), key=lambda x: x.request.timestamp_start)[-MAX_FLOWS:]
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "wb") as fh:  # compact: one record per flow
+            w = mio.FlowWriter(fh)
+            for f in kept:
+                w.add(f)
+        self.history = open(path, "ab")
+        for f in kept:
+            f.metadata.setdefault("wi_origin", "tunnel")
+            f.metadata["wi_restored"] = True
+            self.track(f)
+
+    def persist(self, f):
+        if self.history and not f.intercepted:
+            try:
+                mio.FlowWriter(self.history).add(f)
+                self.history.flush()
+            except OSError as e:
+                ctx.log.warn(f"Webhook Inspector: could not save history ({e})")
+
+    def clear(self):
+        self.flows.clear()
+        if self.history:
+            self.history.close()
+            self.history = open(ctx.options.dash_history, "wb")
+        self.v += 1
+        self.reset_v = self.v
+        self.notify()
+
+    # ── keys & signatures ──
+    def keys(self):
+        path = ctx.options.dash_env_file
+        try:
+            mtime = os.path.getmtime(path) if path else None
+        except OSError:
+            mtime = None
+        if mtime != self._keys_mtime:
+            self._keys_mtime, self._keys = mtime, {}
+            if mtime is not None:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        mt = re.match(r"\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$", line)
+                        if not mt or mt.group(1) not in HMAC_KEYS:
+                            continue
+                        raw = mt.group(2).strip()
+                        if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+                            raw = raw[1:-1]
+                        raw = re.sub(r"\s+", "", re.sub(r"\s+#.*$", "", raw))
+                        if re.fullmatch(r"(?:[0-9a-fA-F]{2})+", raw):
+                            self._keys[mt.group(1)] = bytes.fromhex(raw)
+        return self._keys
+
+    def check_hmac(self, f):
+        """Verify the Adyen signature the same way apps/backend's hmac.strategy.ts does."""
+        text = f.request.get_text(strict=False) or ""
+        try:
+            d = json.loads(text) if text else None
+        except ValueError:
+            return {"state": "n/a", "key": None}
+        keys = self.keys()
+        items = d.get("notificationItems") if isinstance(d, dict) else None
+        if isinstance(items, list) and items:
+            name = "ADYEN_PAYMENT_HMAC_KEY"
+            if name not in keys:
+                return {"state": "nokey", "key": name}
+            for w in items:
+                item = (w.get("NotificationRequestItem") or w) if isinstance(w, dict) else {}
+                sig = (item.get("additionalData") or {}).get("hmacSignature") if isinstance(item.get("additionalData"), dict) else None
+                if not sig:
+                    return {"state": "missing", "key": name}
+                if not sig_equal(sig, adyen_item_sig(item, keys[name])):
+                    return {"state": "invalid", "key": name}
+            return {"state": "valid", "key": name}
+        name = platform_key_name(d, f.request.path)
+        if not name:
+            return {"state": "n/a", "key": None}
+        if name not in keys:
+            return {"state": "nokey", "key": name}
+        sig = f.request.headers.get("hmacsignature")
+        if not sig:
+            return {"state": "missing", "key": name}
+        good = base64.b64encode(hmac.new(keys[name], f.request.raw_content or b"", hashlib.sha256).digest()).decode()
+        return {"state": "valid" if sig_equal(sig, good) else "invalid", "key": name}
+
+    def sign(self, body, headers, path):
+        try:
+            d = json.loads(body)
+        except ValueError:
+            return body, headers, "not signed: body is not JSON"
+        keys = self.keys()
+        items = d.get("notificationItems") if isinstance(d, dict) else None
+        if isinstance(items, list) and items:
+            key = keys.get("ADYEN_PAYMENT_HMAC_KEY")
+            if not key:
+                return body, headers, "not signed: ADYEN_PAYMENT_HMAC_KEY not found in the backend .env"
+            for w in items:
+                item = w.get("NotificationRequestItem") if isinstance(w, dict) and "NotificationRequestItem" in w else w
+                if isinstance(item, dict):
+                    item.setdefault("additionalData", {})["hmacSignature"] = adyen_item_sig(item, key)
+            return json.dumps(d), headers, "signed with ADYEN_PAYMENT_HMAC_KEY"
+        name = platform_key_name(d, path)
+        if not name or name not in keys:
+            return body, headers, f"not signed: {name or 'no matching key for this payload'}{' not found in the backend .env' if name else ''}"
+        sig = base64.b64encode(hmac.new(keys[name], body.encode(), hashlib.sha256).digest()).decode()
+        headers = [(k, v) for k, v in headers if k.lower() != "hmacsignature"] + [("hmacsignature", sig)]
+        return body, headers, f"signed with {name}"
+
+    # ── flows ──
+    def backend_port(self):
+        for mode in ctx.options.mode:
+            m = re.search(r":(\d+)/?$", mode)
+            if m:
+                return int(m.group(1))
+        return 3001
+
+    def make_flow(self, method, path, headers, body):
+        port = self.backend_port()
+        host = urlsplit(ctx.options.dash_public_url).netloc or f"127.0.0.1:{port}"
+        hdrs = [(k, v) for k, v in headers if k.lower() not in ("host", "content-length")]
+        req = http.Request.make(method.upper(), f"http://127.0.0.1:{port}{path}", b"", [(b"host", host.encode())] + [(k.encode(), v.encode()) for k, v in hdrs])
+        req.content = body.encode() if isinstance(body, str) else body
+        req.headers["content-length"] = str(len(req.raw_content or b""))
+        f = http.HTTPFlow(connection.Client(peername=("127.0.0.1", 0), sockname=("127.0.0.1", 0), timestamp_start=time.time()),
+                          connection.Server(address=("127.0.0.1", port)))
+        f.request = req
+        return f
+
+    def import_bytes(self, data):
+        flows = []
+        try:
+            flows = [f for f in mio.FlowReader(io.BytesIO(data)).stream() if isinstance(f, http.HTTPFlow)]
+        except Exception:
+            text = data.decode("utf-8", "replace").strip()
+            try:
+                items = json.loads(text)
+                items = items if isinstance(items, list) else [items]
+            except ValueError:
+                items = [json.loads(line) for line in text.splitlines() if line.strip()]
+            for ex in items:
+                if not isinstance(ex, dict) or "request" not in ex:
+                    continue
+                u = urlsplit(ex.get("url") or ex.get("path") or "/")
+                req, resp = ex.get("request") or {}, ex.get("response") or {}
+                body = req.get("body")
+                f = self.make_flow(ex.get("method") or "POST", (u.path or "/") + (f"?{u.query}" if u.query else ""),
+                                   req.get("headers") or [], body if isinstance(body, str) else json.dumps(body) if body is not None else "")
+                try:
+                    t = datetime.datetime.fromisoformat(ex["time"]).timestamp()
+                except (KeyError, ValueError, TypeError):
+                    t = time.time()
+                f.request.timestamp_start = f.request.timestamp_end = t
+                if resp.get("status"):
+                    rb = resp.get("body")
+                    f.response = http.Response.make(int(resp["status"]), rb if isinstance(rb, str) else json.dumps(rb) if rb is not None else "",
+                                                    [(str(k).encode(), str(v).encode()) for k, v in resp.get("headers") or []])
+                    f.response.timestamp_start = t
+                    f.response.timestamp_end = t + (ex.get("durationMs") or 0) / 1000
+                elif ex.get("error"):
+                    f.error = flow.Error(str(ex["error"]), timestamp=t + (ex.get("durationMs") or 0) / 1000)
+                f.marked = ":star:" if ex.get("pinned") else ""
+                f.comment = ex.get("note") or ""
+                flows.append(f)
+        for f in flows:
+            f.metadata["wi_origin"] = "imported"
+            self.track(f)
+            self.persist(f)
+        return len(flows)
+
+    def notify(self):
+        self.changed.set()
+        self.changed = asyncio.Event()
+
+    def track(self, f: http.HTTPFlow):
+        m = self.flows.get(f.id)
+        if not m:
+            m = self.flows[f.id] = {"flow": f}
+            body = f.request.get_text(strict=False) or ""
+            m["summary"], m["amount"] = summarize(body) if body else (None, None)
+            m["hmac"] = self.check_hmac(f)
+            while len(self.flows) > MAX_FLOWS:
+                self.flows.popitem(last=False)
+        self.touch(m)
+
+    def touch(self, m, persist=False):
+        self.v += 1
+        m["v"] = self.v
+        m["row"] = self.row(m)
+        if persist:
+            self.persist(m["flow"])
+        self.notify()
+
+    def source(self, f):
+        h = f.request.headers
+        return h.get("cf-connecting-ip") or (h.get("x-forwarded-for") or "").split(",")[0].strip() or f.client_conn.peername[0]
+
+    def row(self, m):
+        f = m["flow"]
+        req, resp = f.request, f.response
+        end = (resp and resp.timestamp_end) or (f.error and f.error.timestamp)
+        md = f.metadata
+        return {
+            "id": f.id,
+            "t": req.timestamp_start,
+            "method": req.method,
+            "path": req.path,
+            "status": resp.status_code if resp else None,
+            "ms": round((end - req.timestamp_start) * 1000) if end else None,
+            "error": f.error.msg if f.error else None,
+            "replay": bool(f.is_replay),
+            "origin": md.get("wi_origin") or ("replay" if f.is_replay else "tunnel"),
+            "source": md.get("wi_source"),
+            "restored": bool(md.get("wi_restored")),
+            "injected": md.get("wi_injected"),
+            "delayed": md.get("wi_delayed"),
+            "held": bool(f.intercepted),
+            "pinned": bool(f.marked),
+            "note": f.comment or "",
+            "size": len(req.raw_content or b""),
+            "from": self.source(f),
+            "hmac": m["hmac"],
+            "summary": m["summary"],
+        }
+
+    def index(self, m):
+        """Lowercased search text for one flow, rebuilt only when the flow changes."""
+        if m.get("idx_v") != m["v"]:
+            f = m["flow"]
+            req_text = f.request.get_text(strict=False) or ""
+            try:
+                parsed = json.loads(req_text) if req_text else None
+            except ValueError:
+                parsed = None
+            hdrs = list(f.request.headers.items(multi=True)) + (list(f.response.headers.items(multi=True)) if f.response else [])
+            m["idx"] = {
+                "req": req_text.lower(),
+                "resp": ((f.response.get_text(strict=False) if f.response else "") or "").lower(),
+                "hdrs": [(k.lower(), v.lower()) for k, v in hdrs],
+                "json": parsed,
+            }
+            m["idx_v"] = m["v"]
+        return m["idx"]
+
+    def matches(self, m, terms):
+        return all(self.term(m, key, val) != neg for neg, key, val in terms)
+
+    @staticmethod
+    def problem(r):
+        return bool(r["error"]) or (r["status"] or 0) >= 400 or (r["summary"] or {}).get("success") is False
+
+    def term(self, m, key, val):
+        r, s, v = m["row"], m["row"]["summary"] or {}, val.lower()
+        if key == "event":
+            return v in (s.get("event") or "").lower()
+        if key == "status":
+            st = r["status"]
+            if v in ("error", "err"):
+                return bool(r["error"])
+            if v == "pending":
+                return st is None and not r["error"]
+            if re.fullmatch(r"[1-5]xx", v):
+                return st is not None and str(st)[0] == v[0]
+            return num_match(v, st)
+        if key == "method":
+            return r["method"].lower() == v
+        if key == "path":
+            return v in r["path"].lower()
+        if key == "psp":
+            return any(v in (s.get(k) or "").lower() for k in ("pspReference", "originalReference"))
+        if key == "ref":
+            return any(v in (s.get(k) or "").lower() for k in ("merchantReference", "reference", "id"))
+        if key == "success":
+            return s.get("success") is (v in ("true", "yes", "1", "ok"))
+        if key == "amount":
+            return num_match(v, m.get("amount"))
+        if key == "ms":
+            return num_match(v, r["ms"])
+        if key in ("from", "ip"):
+            return v in (r["from"] or "").lower()
+        if key == "note":
+            return v in r["note"].lower()
+        if key == "hmac":
+            return r["hmac"]["state"] == v
+        if key == "is":
+            return {
+                "replay": r["origin"] == "replay", "sent": r["origin"] in ("composer", "edit"), "imported": r["origin"] == "imported",
+                "error": bool(r["error"]), "webhook": "webhook" in r["path"].lower(), "adyen": s.get("kind") == "adyen",
+                "problem": self.problem(r), "failed": s.get("success") is False, "success": s.get("success") is True,
+                "pinned": r["pinned"], "held": r["held"], "injected": bool(r["injected"]), "restored": r["restored"],
+            }.get(v, False)
+        if key == "has":
+            idx = self.index(m)
+            return {"body": bool(idx["req"]), "response": bool(idx["resp"]), "summary": bool(s), "note": bool(r["note"])}.get(v, False)
+        idx = self.index(m)
+        if key == "body":
+            return v in idx["req"]
+        if key in ("resp", "response"):
+            return v in idx["resp"]
+        if key in ("header", "h"):
+            name, _, want = v.partition("=")
+            return any(k == name and want in hv for k, hv in idx["hdrs"])
+        if key in ("field", "key"):
+            name, sep, want = v.partition("=")
+            for k, fv in walk(idx["json"]):
+                if k.lower() == name and (not sep or (not isinstance(fv, (dict, list)) and want in str(fv).lower())):
+                    return True
+            return False
+        hay = " ".join(str(x) for x in (r["method"], r["path"], r["status"], r["error"], r["from"], r["note"], *s.values()) if x is not None).lower()
+        return v in hay or v in idx["req"] or v in idx["resp"] or any(v in k or v in hv for k, hv in idx["hdrs"])
+
+    def exchange(self, m):
+        f, r = m["flow"], m["row"]
+        req, resp = f.request, f.response
+
+        def body(msg):
+            text = msg.get_text(strict=False) if msg else None
+            try:
+                return json.loads(text) if text else text
+            except ValueError:
+                return text
+
+        return {
+            "id": r["id"], "time": datetime.datetime.fromtimestamp(r["t"]).astimezone().isoformat(timespec="milliseconds"),
+            "method": r["method"], "url": (ctx.options.dash_public_url or "") + r["path"], "status": r["status"],
+            "durationMs": r["ms"], "error": r["error"], "origin": r["origin"], "from": r["from"], "hmac": r["hmac"],
+            "pinned": r["pinned"], "note": r["note"], "summary": r["summary"],
+            "request": {"headers": list(req.headers.items(multi=True)), "body": body(req)},
+            "response": {"status": r["status"], "reason": resp.reason if resp else None,
+                         "headers": list(resp.headers.items(multi=True)) if resp else [], "body": body(resp)},
+        }
+
+    def detail(self, m):
+        f = m["flow"]
+        req, resp = f.request, f.response
+
+        def body(msg):
+            text = (msg.get_text(strict=False) if msg else "") or ""
+            return text[:MAX_BODY], len(text) > MAX_BODY
+
+        req_body, req_cut = body(req)
+        resp_body, resp_cut = body(resp)
+        return {
+            **m["row"], "host": req.headers.get("host", req.pretty_host),
+            "reqHeaders": list(req.headers.items(multi=True)), "reqBody": req_body, "reqCut": req_cut,
+            "respHeaders": list(resp.headers.items(multi=True)) if resp else [], "respBody": resp_body, "respCut": resp_cut,
+            "reason": resp.reason if resp else None,
+        }
+
+    # ── proxy hooks ──
+    async def request(self, f: http.HTTPFlow):
+        if f.is_replay:
+            f.metadata.setdefault("wi_origin", "replay")
+            self.track(f)
+            return
+        f.metadata.setdefault("wi_origin", "tunnel")
+        mode = self.mode
+        if mode["kind"] == "fail":
+            f.metadata["wi_injected"] = mode["status"]
+            f.response = http.Response.make(mode["status"], json.dumps({"error": "Failure injected by Webhook Inspector"}),
+                                            {"content-type": "application/json"})
+        elif mode["kind"] == "hold":
+            f.intercept()
+        self.track(f)
+        if mode["kind"] == "delay":
+            f.metadata["wi_delayed"] = mode["delay"]
+            self.track(f)
+            await asyncio.sleep(mode["delay"])
+
+    def response(self, f: http.HTTPFlow):
+        self.track(f)
+        self.persist(f)
+
+    def error(self, f: http.HTTPFlow):
+        self.track(f)
+        self.persist(f)
+
+    def intercept(self, f):
+        if f.id in self.flows:
+            self.track(f)
+
+    def resume(self, f):
+        if f.id in self.flows:
+            self.track(f)
+
+
+addons = [Dashboard()]
