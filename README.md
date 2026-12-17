@@ -16,24 +16,31 @@ tunnel (e.g. tunnl.gg) -> mitmweb reverse proxy + this addon -> your backend
 - History across restarts, import/export (JSON, NDJSON, CSV, HAR), copy as cURL/fetch/Markdown
 - Light and dark theme, desktop alerts for failures
 
-## Run
+## Setup
 
-Requires mitmproxy 12+ (`uv tool install mitmproxy`).
+1. Install mitmproxy 12+: `uv tool install mitmproxy` (or `pipx install mitmproxy`).
+2. Optional, for a URL that never changes: register your SSH key with tunnl.gg via `ssh -t link@proxy.tunnl.gg`.
+3. Configure: `cp start.env.example start.env` and set `PUBLIC_URL`, plus `ENV_FILE`/`LOGS` if you want signature checks and backend logs.
+4. Run `./start.sh`. It starts the inspector, opens the dashboard in your browser and keeps the tunnel connected (reconnects after tunnl.gg's idle/24h limits).
 
-```bash
-T=$(head -c16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-mitmweb -s webhook_inspector.py \
-  --mode reverse:http://127.0.0.1:3001 --listen-host 127.0.0.1 --listen-port 4041 --web-port 4042 \
-  --set web_password=$T --set web_open_browser=false --set keep_host_header=true --set connection_strategy=lazy \
-  --set dash_port=4040 \
-  --set dash_public_url=https://your-subdomain.tunnl.gg \
-  --set dash_env_file=/path/to/backend/.env \
-  --set dash_logs=/path/to/backend.log \
-  --set dash_history=$HOME/.mitmproxy/webhook-inspector-history.flows
-# open http://127.0.0.1:4040/?token=$T
+Send webhooks to your public URL; they show up in the dashboard and are forwarded to `BACKEND`.
+
+Settings can also be passed inline, e.g. `BACKEND=http://127.0.0.1:8080 TUNNEL=0 ./start.sh`. See the top of `start.sh` for all of them.
+
+### VS Code task
+
+```json
+{
+  "label": "Webhook Inspector",
+  "type": "shell",
+  "command": "PUBLIC_URL=https://your-subdomain.tunnl.gg ENV_FILE=\"$PWD/.env\" LOGS=\"$PWD/backend.log\" ~/webhook-inspector-tool/start.sh",
+  "problemMatcher": []
+}
 ```
 
-Then point your tunnel at port 4041, e.g. `ssh -R 80:127.0.0.1:4041 proxy.tunnl.gg`.
+### Addon options
+
+`start.sh` sets these for you; use them directly if you run `mitmweb -s webhook_inspector.py` yourself.
 
 | Option | Purpose |
 |---|---|
