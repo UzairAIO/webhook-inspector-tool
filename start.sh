@@ -29,7 +29,14 @@ PYTHONUNBUFFERED=1 mitmweb -s "$DIR/webhook_inspector.py" \
   --set termlog_verbosity=warn --set dash_port="$DASH_PORT" --set dash_public_url="$PUBLIC_URL" \
   --set dash_env_file="$ENV_FILE" --set dash_logs="$LOGS" --set dash_history="$HISTORY" &
 M=$!
-trap 'kill $M 2>/dev/null; exit 0' INT TERM HUP EXIT
+# Stops everything when the terminal closes: bash runs a trap only between commands, so long ones use `& wait`.
+cleanup() {
+  trap - INT TERM HUP EXIT
+  kill $(jobs -p) 2>/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 $M 2>/dev/null || break; sleep 0.3; done
+  exit 0
+}
+trap cleanup INT TERM HUP EXIT
 
 until (exec 3<>/dev/tcp/127.0.0.1/$PROXY_PORT) 2>/dev/null && (exec 3<>/dev/tcp/127.0.0.1/$DASH_PORT) 2>/dev/null; do
   kill -0 $M 2>/dev/null || { echo "Inspector failed to start"; exit 1; }
@@ -48,6 +55,8 @@ USER_AT=${PUBLIC_URL:+stable@}
 [ -n "$PUBLIC_URL" ] && echo "Public URL: $PUBLIC_URL" || echo "No PUBLIC_URL set: tunnl.gg assigns a random URL (shown below)."
 while true; do
   ssh -n -T -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes \
-    -R "80:127.0.0.1:$PROXY_PORT" "${USER_AT}proxy.tunnl.gg" output=json
-  echo "Tunnel closed, reconnecting in 10s..."; sleep 10
+    -R "80:127.0.0.1:$PROXY_PORT" "${USER_AT}proxy.tunnl.gg" output=json &
+  wait $!
+  kill -0 $M 2>/dev/null || { echo "The inspector stopped, so the tunnel is closing too."; exit 1; }
+  echo "Tunnel closed, reconnecting in 10s..."; sleep 10 & wait $!
 done
