@@ -722,7 +722,7 @@ $("bellBtn").onclick=async()=>{if(!S.alerts&&"Notification" in window&&Notificat
   S.alerts=!S.alerts;localStorage.setItem("wi-alerts",S.alerts?"1":"0");paintBell();toast(S.alerts?"Alerts on":"Alerts off")};
 const FAV=$("favicon").href,ICON=`{{ICON}}`;
 function paintTitle(){document.title=(S.unseen?`(${S.unseen}) `:"")+"AIO Inspector";
-  if(!S.unseen){$("favicon").href=FAV;return}const svg=ICON.replace("</svg>",'<circle cx="52" cy="12" r="12" fill="#242528" stroke="#fff" stroke-width="3"/></svg>');
+  if(!S.unseen){$("favicon").href=FAV;return}const svg=ICON.replace("</svg>",'<circle cx="52" cy="12" r="12" fill="#E62E2E" stroke="#fff" stroke-width="3"/></svg>');
   $("favicon").href="data:image/svg+xml,"+encodeURIComponent(svg)}
 function alertFor(f){if(S.notified.has(f.id)||f.origin!=="tunnel"||f.restored||!passes(f))return;const o=outcome(f);if(o!=="crit"&&o!=="warn")return;S.notified.add(f.id);
   if(document.hidden){S.unseen++;paintTitle()}
@@ -733,18 +733,18 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden){S.unseen=
 /* ── live updates ── */
 function paintPub(){setText($("pubv"),S.status.publicUrl||"");$("pub").hidden=!S.status.publicUrl}
 async function pollFlows(){let d,wait=0;
-  try{d=await api(`/api/flows?since=${S.v}${S.loaded?"&wait=1":""}`);$("conn").classList.remove("show")}catch{$("conn").classList.add("show");setTimeout(pollFlows,2000);return}
+  try{d=await api(`/api/flows?since=${S.v}${S.loaded?"&wait=1":""}${S.sel?"&sel="+encodeURIComponent(S.sel):""}`);$("conn").classList.remove("show")}catch{$("conn").classList.add("show");setTimeout(pollFlows,2000);return}
   try{Object.assign(S.status,{held:d.held,job:d.job,mode:d.mode,publicUrl:d.publicUrl});paintPub();paintMode();
-    if(d.reset){S.flows.clear();S.logs={}}const first=!S.loaded;
+    if(d.reset){S.flows.clear();S.logs={}}const first=!S.loaded,wasEmpty=!S.flows.size;
     for(const f of d.flows){S.flows.set(f.id,f);if(first)S.notified.add(f.id);else alertFor(f)}
     S.ids=d.ids;const keep=new Set(d.ids);for(const id of [...S.flows.keys()])if(!keep.has(id))S.flows.delete(id);S.loaded=true;S.v=d.v;
     if(!(d.flows.length||d.reset||first))renderHold();
     else{wait=150;if(S.q)await doSearch();else renderList();
       if(S.pendingSel&&S.flows.has(S.pendingSel)){const id=S.pendingSel;S.pendingSel=null;select(id);reveal(id)}
-      else if(S.sel&&!S.flows.has(S.sel)){S.sel=null;S.detail=null;renderDetail(true);paint(true)}
-      else if(!S.sel){const top=V.items.find(it=>!it.head);if(top)select(idOf(top))}
+      else if(S.sel&&!S.flows.has(S.sel)){S.sel=null;S.detail=null;renderDetail(true);paint(true);if(!d.reset)toast("The request you had open is no longer in the history")}
+      else if(!S.sel&&(first||wasEmpty)){const top=V.items.find(it=>!it.head);if(top)select(idOf(top))}
       else if(d.flows.some(f=>f.id===S.sel))select(S.sel,true)}}
-  finally{setTimeout(pollFlows,wait)}}
+  finally{wait&&!document.hidden?setTimeout(pollFlows,wait):queueMicrotask(pollFlows)}}
 async function pollStatus(){try{const s=await api("/api/status");S.status=s;paintPub();
     $("bdot").className="dot "+(s.backend?"good":"crit");setText($("btxt"),`Backend :${s.backendPort}${s.backend?"":" is down"}`);$("adv").href=s.mitmwebUrl;paintMode();
     const rs=s.routes||[],open=rs[0]==="*";$("rstat").classList.toggle("open",open);setText($("rtxt"),open?"All paths open":plural(rs.length,"webhook route"));

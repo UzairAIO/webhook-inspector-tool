@@ -16,7 +16,8 @@ tunnel (e.g. tunnl.gg) -> mitmweb reverse proxy + this addon -> your backend
 - Hold & accept: webhooks get `200 [accepted]` right away and wait in the dashboard; deliver them later, oldest first, or drop them (good for a backlog after downtime)
 - Spots the backend's `200 {"success":false}` answer (failed HMAC check or handler error) and marks it as refused
 - Failure testing: answer 500/503/429 or add delay
-- Backend log lookup around each request, notes, and pins (a pinned request is never dropped from history)
+- Backend log lookup around each request, notes, and pins
+- Keeps the newest 2000 requests (`MAX_FLOWS`); held webhooks, pinned requests and the one you have open are never dropped
 - History across restarts, import/export (JSON, NDJSON, CSV, HAR), copy as cURL/fetch/Markdown
 - Light (default) and dark theme, desktop alerts for failures
 
