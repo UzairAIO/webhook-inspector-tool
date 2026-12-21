@@ -23,6 +23,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}button.primary:hover{background:var(--accent-h);border-color:var(--accent-h)}
 button.ghost,.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}button.ghost:hover,.btn.ghost:hover{color:var(--text);background:var(--panel2)}
 button.icon,.btn.icon{padding:6px 7px}
+button.danger{color:var(--crit);border-color:var(--crit-bd)}button.danger:hover{background:var(--crit-bg)}
 .ico{width:15px;height:15px;flex:none}
 a{color:var(--accent-tx);text-decoration:none}a:hover{text-decoration:underline}
 .muted{color:var(--muted)}.faint{color:var(--faint)}.mono{font-family:var(--mono)}.tx-crit{color:var(--crit)}.tx-warn{color:var(--warn)}
@@ -42,6 +43,10 @@ button.chip:hover,summary.chip:hover{border-color:var(--line2);background:var(--
 .banner{display:none;padding:8px 16px;font-size:13px;border-bottom:1px solid;align-items:center;gap:10px}.banner.show{display:flex}
 .banner.crit{background:var(--crit-bg);border-color:var(--crit-bd)}.banner.warn{background:var(--warn-bg);border-color:var(--warn-bd)}
 .banner .ico{color:var(--warn)}
+.banner.hold{background:var(--panel);border-color:var(--line)}.banner.hold>.ico{color:var(--accent)}.banner .acts .ico{color:inherit}
+.banner .grow{flex:1;min-width:280px}.banner .acts{display:flex;gap:6px;flex-wrap:wrap}
+.prog{height:5px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:7px;max-width:560px}.prog i{display:block;height:100%;background:var(--accent);transition:width .2s}
+.chip.open{color:var(--crit);border-color:var(--crit-bd);background:var(--crit-bg)}
 /* toolbar and filters */
 .toolbar{display:flex;gap:8px;align-items:center;padding:10px 16px 8px;flex-wrap:wrap}
 .filters{display:flex;gap:6px;align-items:center;padding:0 16px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -80,7 +85,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(340px,38%) minmax(0,1fr);m
 #list{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 #rows{position:relative}
 .vr{position:absolute;left:0;right:0}
-.row{height:56px;display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center;padding:0 14px 0 11px;border-bottom:1px solid var(--line);border-left:3px solid transparent;cursor:pointer}
+.row{height:56px;display:grid;grid-template-columns:66px minmax(0,1fr) auto;gap:10px;align-items:center;padding:0 14px 0 11px;border-bottom:1px solid var(--line);border-left:3px solid transparent;cursor:pointer}
 .row.jr{grid-template-columns:10px minmax(0,1fr) auto}
 .row:hover{background:var(--panel)}.row[aria-selected=true]{background:var(--sel);border-left-color:var(--accent)}
 .ghead{height:30px;display:flex;align-items:center;gap:8px;padding:0 14px 0 11px;background:var(--head);border-bottom:1px solid var(--line);cursor:pointer;font-size:12.5px;user-select:none}
@@ -113,7 +118,8 @@ main{flex:1;display:grid;grid-template-columns:minmax(340px,38%) minmax(0,1fr);m
 .dbody{padding:16px 22px 28px}
 .explain{border:1px solid;border-radius:var(--r);padding:10px 12px;margin-bottom:14px;display:flex;gap:10px;align-items:center;font-size:13.5px}
 .explain.bad{background:var(--crit-bg);border-color:var(--crit-bd)}.explain.bad>.ico{color:var(--crit)}
-.explain.warn{background:var(--warn-bg);border-color:var(--warn-bd)}.explain.warn>.ico{color:var(--warn)}.explain .grow{flex:1}
+.explain.warn{background:var(--warn-bg);border-color:var(--warn-bd)}.explain.warn>.ico{color:var(--warn)}
+.explain.info{background:var(--panel);border-color:var(--line)}.explain.info>.ico{color:var(--ok)}.explain .grow{flex:1}
 input.note{display:block;width:100%;margin-bottom:14px;background:transparent;border-color:var(--line);font-size:13px}input.note:hover{border-color:var(--line2)}
 section{border:1px solid var(--line);border-radius:var(--r);margin-bottom:14px;background:var(--panel);overflow:hidden}
 section>header{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line);min-height:40px;flex-wrap:wrap}
@@ -134,6 +140,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td{padding:6px 14px;b
 /* dialog */
 dialog{border:1px solid var(--line2);border-radius:12px;background:var(--panel);color:var(--text);padding:0;width:min(900px,94vw);max-height:92vh;overflow:hidden;box-shadow:0 24px 64px var(--shadow)}
 dialog::backdrop{background:#0008}
+#ask{width:min(520px,94vw)}#askText{font-size:13.5px;line-height:1.55}#askBtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 dialog form{display:flex;flex-direction:column;max-height:calc(92vh - 2px)}
 .mh{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 18px;border-bottom:1px solid var(--line)}.mh h2{margin:0;font-size:15px}
 .mb{padding:16px 18px;overflow-y:auto;overscroll-behavior:contain;display:grid;gap:12px}.mf{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
@@ -166,20 +173,24 @@ dialog form{display:flex;flex-direction:column;max-height:calc(92vh - 2px)}
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 17v.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l11-7L7 5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 </defs></svg>
 <header class="top">
   <div class="brand" aria-label="AIO Inspector">{{LOGO}}<span>Inspector</span></div>
   <button class="chip" id="pub" title="Public URL (click to copy)" hidden><b id="pubv" class="mono"></b><svg class="ico"><use href="#i-copy"/></svg></button>
   <span class="chip" id="bstat"><i class="dot" id="bdot"></i><span id="btxt">Backend</span></span>
+  <span class="chip" id="rstat" title="Which backend routes the tunnel can reach"><svg class="ico"><use href="#i-shield"/></svg><span id="rtxt">Routes</span></span>
   <details class="menu left" id="modeMenu"><summary class="chip" title="What the inspector does with incoming requests"><i class="dot good" id="mdot"></i><span id="mtxt">Forwarding</span><svg class="ico"><use href="#i-chev"/></svg></summary>
     <div class="items" role="menu">
-      <button data-mode="forward" role="menuitemradio">Forward to backend</button><div class="sep"></div><div class="cap">Failure testing</div>
+      <button data-mode="forward" role="menuitemradio">Forward to backend</button>
+      <button data-mode="hold" role="menuitemradio" title="Answer 200 [accepted] and keep each webhook here until you deliver it">Hold &amp; accept<small>deliver later</small></button>
+      <div class="sep"></div><div class="cap">Failure testing</div>
       <button data-mode="fail" data-status="500" role="menuitemradio">Answer HTTP 500</button>
       <button data-mode="fail" data-status="503" role="menuitemradio">Answer HTTP 503</button>
       <button data-mode="fail" data-status="429" role="menuitemradio">Answer HTTP 429</button>
       <button data-mode="delay" data-delay="5" role="menuitemradio">Delay 5 s, then forward</button>
-      <button data-mode="delay" data-delay="15" role="menuitemradio">Delay 15 s, then forward</button>
-      <button data-mode="hold" role="menuitemradio">Hold each request</button></div></details>
+      <button data-mode="delay" data-delay="15" role="menuitemradio">Delay 15 s, then forward</button></div></details>
   <span class="spacer"></span>
   <button class="primary" id="newBtn" title="Compose and send a test webhook (n)">New webhook</button>
   <button class="ghost icon" id="bellBtn" title="Alert me when a webhook fails"><svg class="ico"><use href="#i-bellx"/></svg></button>
@@ -188,6 +199,7 @@ dialog form{display:flex;flex-direction:column;max-height:calc(92vh - 2px)}
 </header>
 <div class="banner crit" id="conn" role="alert">The inspector stopped responding. Start it again and open its new link.</div>
 <div class="banner warn" id="modeBanner" role="status"><svg class="ico"><use href="#i-flask"/></svg><span id="modeText"></span><span class="spacer"></span><button id="modeOff">Back to forwarding</button></div>
+<div class="banner hold" id="holdbar" role="status"><svg class="ico"><use href="#i-clock"/></svg><div class="grow" id="holdText"></div><div class="acts" id="holdActs"></div></div>
 <div class="toolbar">
   <div class="seg" role="group" aria-label="View"><button data-v="requests" aria-pressed="true" title="Every request, newest first">Requests</button><button data-v="journeys" title="One row per payment, with all of its webhooks">Journeys</button></div>
   <div class="search"><svg class="ico"><use href="#i-search"/></svg>
@@ -198,6 +210,7 @@ dialog form{display:flex;flex-direction:column;max-height:calc(92vh - 2px)}
       <code>"CVC Declined"</code><span>Exact phrase</span>
       <code>psp:QFQTPC</code><span>pspReference or originalReference, so the whole payment</span>
       <code>ref:1234</code><span>merchantReference, or event reference/id</span>
+      <code>account:ECOM</code><span>Adyen merchant account contains</span>
       <code>amount:>100</code><span>Amount in major units (12.50, not 1250); also <code>amount:20.17</code></span>
       <code>field:paymentMethod=visa</code><span>Any JSON key at any depth in the request body; <code>field:reason</code> checks it exists</span>
       <code>body:declined</code><span>Request body only</span>
@@ -207,6 +220,7 @@ dialog form{display:flex;flex-direction:column;max-height:calc(92vh - 2px)}
       <code>path:/adyen</code><span>Path contains</span>
       <code>ms:>500</code><span>Slower than 500 ms</span>
       <code>is:replay</code><span>Also <code>is:sent</code> <code>is:imported</code> <code>is:injected</code> <code>is:restored</code></span>
+      <code>is:held</code><span>Waiting in the hold; also <code>is:delivered</code> <code>is:dropped</code> <code>is:blocked</code> <code>is:refused</code> (backend answered <code>{"success":false}</code>)</span>
       <code>-event:REPORT_AVAILABLE</code><span>Exclude a match</span>
     </div><div class="faint" style="font-size:12.5px;margin-top:10px">Event, status, environment and business have their own dropdowns below the search box.</div></div>
   </div>
@@ -259,6 +273,11 @@ dialog form{display:flex;flex-direction:column;max-height:calc(92vh - 2px)}
   </div>
   <div class="mf"><button type="button" class="ghost" id="fFormat">Format JSON</button><span class="spacer"></span><button class="ghost" value="cancel">Cancel</button><button class="primary" id="fSend" value="send">Send to backend</button></div>
 </form></dialog>
+<dialog id="ask" aria-labelledby="askTitle"><form method="dialog">
+  <div class="mh"><h2 id="askTitle"></h2></div>
+  <div class="mb"><div id="askText"></div></div>
+  <div class="mf"><span class="spacer"></span><span id="askBtns"></span></div>
+</form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 const saved=(()=>{try{return JSON.parse(localStorage.getItem("aio-filters")||"{}")}catch{return {}}})();
@@ -266,6 +285,8 @@ const S={v:0,flows:new Map(),ids:[],sel:null,detail:null,q:"",view:"requests",gr
   alerts:localStorage.getItem("wi-alerts")==="1",unseen:0,notified:new Set(),pendingSel:null,tab:"overview",marks:"",more:new Set(),logNoise:true,logs:{},logUser:null,logPick:null};
 const F={event:new Set(),status:new Set(),env:new Set(saved.env||[]),biz:new Set(saved.biz||[]),pinned:false};
 const $=id=>document.getElementById(id);
+const setText=(el,t)=>{if(el.textContent!==t)el.textContent=t};
+let fForce=null;
 const esc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const ico=(n,c="ico")=>`<svg class="${c}"><use href="#i-${n}"/></svg>`;
 const cap=s=>{s=String(s??"");return s.charAt(0).toUpperCase()+s.slice(1)};
@@ -281,16 +302,22 @@ const fms=v=>v==null?"—":v<1000?v+" ms":(v/1000).toFixed(1)+" s";
 const span=s=>s<60?`${Math.round(s)} s`:s<3600?`${Math.floor(s/60)} m ${Math.round(s%60)} s`:`${Math.floor(s/3600)} h ${Math.floor(s%3600/60)} m`;
 const bytes=n=>n<1024?n+" B":n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(1)+" MB";
 const plural=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
-const isProblem=f=>!!f.error||f.status>=400;
-const outcome=f=>isProblem(f)?"crit":(f.summary&&f.summary.success===false)?"warn":f.status?"good":null;
+const isProblem=f=>!f.blocked&&!f.dropped&&(!!f.error||f.status>=400||!!f.refused||!!f.attempt);
+const outcome=f=>(f.blocked||f.dropped||(f.held&&!f.attempt))?null:isProblem(f)?"crit":(f.summary&&f.summary.success===false)?"warn":f.status?"good":null;
+const byInspector=d=>!!(d.held||d.blocked||d.dropped||d.delivered||d.injected);
 const dotKind=f=>f.held?"hold":outcome(f)||"";
-const codeTxt=f=>f.held?"Held":f.error?"Error":f.status||"…";
-const stHtml=(f,long)=>`<span class="st"><i class="dot ${dotKind(f)}"></i><span class="sc${isProblem(f)?" crit":""}">${esc(codeTxt(f))}${long&&f.reason?" "+esc(f.reason):""}</span></span>`;
-const ORIGIN={replay:["Replay","Replayed from the inspector"],composer:["Sent","Sent with New webhook"],edit:["Edited","Edited and resent"],imported:["Imported","Imported from a file"]};
+const codeTxt=f=>f.held?"Held":f.blocked?"Blocked":f.dropped?"Dropped":f.error?"Error":f.status||"…";
+const stHtml=(f,long)=>`<span class="st"><i class="dot ${dotKind(f)}"></i><span class="sc${isProblem(f)?" crit":""}">${esc(codeTxt(f))}${long&&f.reason&&!byInspector(f)?" "+esc(f.reason):""}</span></span>`;
+const ORIGIN={replay:["Replay","Replayed from the inspector"],composer:["Sent","Sent with New webhook"],edit:["Edited","Edited and resent"],imported:["Imported","Imported from a file"],delivered:["From hold","Delivered from the hold by the inspector"]};
 const title=f=>{const s=f.summary;return s&&s.event?s.event:`${f.method} ${f.path.split("?")[0]}`};
 function tags(f){const s=f.summary,o=[];
   if(s&&s.success===false)o.push(tag("Failed","warn","Adyen reports this event as failed"));
-  if(f.held)o.push(tag("Held","warn","Waiting for you to release or drop it"));
+  if(f.held)o.push(tag("Held","warn","The sender got 200 [accepted]. Your backend hasn't seen it yet"));
+  if(f.attempt)o.push(tag("Delivery failed","bad","The last try to deliver it from the hold failed, so it is still held"));
+  if(f.delivered)o.push(tag("Delivered","","Held, then delivered to your backend"));
+  if(f.dropped)o.push(tag("Dropped","","Dropped from the hold. Your backend never saw it"));
+  if(f.blocked)o.push(tag("Blocked","","Not an allowed webhook route, so your backend never saw it"));
+  if(f.refused)o.push(tag("Refused","bad",'Your backend answered 2xx with {"success":false}'));
   if(f.injected)o.push(tag("Answered "+f.injected,"warn","The inspector answered this itself (failure testing)"));
   if(f.delayed)o.push(tag(`Delayed ${f.delayed} s`,"","Delayed by the inspector (failure testing)"));
   const og=ORIGIN[f.origin];if(og)o.push(tag(og[0],"",og[1]));
@@ -300,12 +327,15 @@ function subLine(f){const s=f.summary,o=[];
   if(!o.length)o.push(f.size?bytes(f.size)+" body":"No body");
   if(f.note)o.push("✎ "+f.note.replace(/\s+/g," ").slice(0,80));return o.join(" · ")}
 function all(){return S.ids.slice().reverse().map(id=>S.flows.get(id)).filter(Boolean)}
-/* a merchant reference is "<business id>-<environment>", e.g. 1234-uatv2 */
-function ref(f){if(f._r)return f._r;const s=f.summary,m=/^(\d+)-([A-Za-z][\w.-]*)$/.exec(s&&(s.merchantReference||s.reference)||"");return f._r=m?{biz:m[1],env:m[2]}:{biz:"",env:""}}
+/* a merchant reference starts with "<business id>-<environment>", e.g. 1234-uatv2 or 1234-uatv2-c7582; some are JSON with businessId and env */
+function ref(f){if(f._r)return f._r;const s=f.summary,t=String(s&&(s.merchantReference||s.reference)||"");let biz="",env="";
+  const m=/^(\d+)-([A-Za-z][A-Za-z0-9_]*)(?:-|$)/.exec(t);
+  if(m){biz=m[1];env=m[2]}else if(t.startsWith("{")){try{const j=JSON.parse(t);if(j&&j.env){env=String(j.env);biz=j.businessId!=null?String(j.businessId):""}}catch{}}
+  return f._r={biz,env}}
 
 /* ── filters: dropdowns work on what is already loaded, the search box asks the server ── */
-const STATUS={ok:"Delivered (2xx)",error:"Backend error (4xx, 5xx)",noanswer:"No answer",failed:"Payment failed",held:"Held"};
-function statusKeys(f){const o=[];if(f.held)o.push("held");else if(f.error)o.push("noanswer");else if(f.status>=400)o.push("error");else if(f.status)o.push("ok");if(f.summary&&f.summary.success===false)o.push("failed");return o}
+const STATUS={ok:"Delivered (2xx)",error:"Backend error (4xx, 5xx)",refused:"Refused by backend (success: false)",noanswer:"No answer",failed:"Payment failed",held:"Held",dfailed:"Delivery failed (still held)",dropped:"Dropped",blocked:"Blocked"};
+function statusKeys(f){const o=[];if(f.blocked)o.push("blocked");else if(f.dropped)o.push("dropped");else if(f.held){o.push("held");if(f.attempt)o.push("dfailed")}else if(f.error)o.push("noanswer");else if(f.status>=400)o.push("error");else if(f.refused)o.push("refused");else if(f.status)o.push("ok");if(f.summary&&f.summary.success===false)o.push("failed");return o}
 const FDEF={event:{label:"Event",of:f=>{const e=f.summary&&f.summary.event;return e?[e,"*"]:["~"]},name:v=>v==="*"?"All webhooks":v==="~"?"Other requests":v},
   status:{label:"Status",of:statusKeys,name:v=>STATUS[v],order:Object.keys(STATUS)},
   env:{label:"Environment",of:f=>[ref(f).env||"~"],name:v=>v==="~"?"No environment":v},
@@ -324,18 +354,20 @@ function renderFilters(){const base=all().filter(f=>!S.match||S.match.has(f.id))
     vals.sort((a,b)=>pos(a)-pos(b)||(def.order?def.order.indexOf(a)-def.order.indexOf(b):cnt.get(b)-cnt.get(a)||String(a).localeCompare(String(b),undefined,{numeric:true})));
     m.hidden=!sel.size&&!vals.some(v=>v!=="~"&&v!=="*");
     const lab=!sel.size?def.label:sel.size===1?`${def.label}: ${def.name([...sel][0])}`:`${def.label}: ${sel.size} selected`;
-    const sig=lab+"|"+vals.map(v=>`${v}:${cnt.get(v)}:${sel.has(v)}`).join(",");if(m._sig===sig)continue;m._sig=sig;
-    const sm=m.querySelector("summary");sm.classList.toggle("on",sel.size>0);sm.innerHTML=esc(lab)+ico("chev");
+    const sm=m.querySelector("summary");if(m._lab!==lab){m._lab=lab;sm.classList.toggle("on",sel.size>0);sm.innerHTML=esc(lab)+ico("chev")}
+    if(m.open&&m._sig&&fForce!==k)continue;
+    const sig=vals.map(v=>`${v}:${cnt.get(v)}:${sel.has(v)}`).join(",");if(m._sig===sig)continue;m._sig=sig;
     m.querySelector(".items").innerHTML=(sel.size?`<button data-fclear>Clear selection</button><div class="sep"></div>`:"")+
       vals.map(v=>`<button role="menuitemcheckbox" aria-checked="${sel.has(v)}" data-fv="${esc(v)}"><span class="ck">${sel.has(v)?ico("ok"):""}</span>${esc(def.name(v))}<small>${cnt.get(v)}</small></button>`).join("")}
   $("fPinned").setAttribute("aria-pressed",F.pinned);$("fReset").hidden=!(filtersOn()||S.q);
-  $("groupTxt").textContent={none:"Group by",env:"Group by: Environment",biz:"Group by: Business",event:"Group by: Event"}[S.group];$("groupSum").classList.toggle("on",S.group!=="none");
+  setText($("groupTxt"),{none:"Group by",env:"Group by: Environment",biz:"Group by: Business",event:"Group by: Event"}[S.group]);$("groupSum").classList.toggle("on",S.group!=="none");
   for(const b of document.querySelectorAll("[data-group]"))b.setAttribute("aria-checked",b.dataset.group===S.group)}
 $("filters").addEventListener("click",e=>{const m=e.target.closest(".fmenu");
-  if(m){const k=m.dataset.f,b=e.target.closest("[data-fv]");if(e.target.closest("[data-fclear]"))F[k].clear();else if(b){const v=b.dataset.fv;F[k].has(v)?F[k].delete(v):F[k].add(v)}else return;saveFilters();renderList();return}
+  if(m){const k=m.dataset.f,b=e.target.closest("[data-fv]");if(e.target.closest("[data-fclear]"))F[k].clear();else if(b){const v=b.dataset.fv;F[k].has(v)?F[k].delete(v):F[k].add(v)}else return;saveFilters();fForce=k;try{renderList()}finally{fForce=null}return}
   const g=e.target.closest("[data-group]");if(g){S.group=g.dataset.group;$("groupMenu").removeAttribute("open");saveFilters();renderList();return}
   if(e.target.closest("#fPinned")){F.pinned=!F.pinned;renderList();return}
   if(e.target.closest("#fReset"))resetFilters()});
+for(const m of document.querySelectorAll(".fmenu"))m.addEventListener("toggle",()=>{if(!m.open)return;m._sig="";fForce=m.dataset.f;try{renderFilters()}finally{fForce=null}});
 function resetFilters(){for(const k of FKEYS)F[k].clear();F.pinned=false;saveFilters();$("q").value="";S.q="";S.match=null;$("qClear").hidden=true;renderList();if(S.marks){S.marks="";if(S.detail)renderDetail()}}
 
 /* ── journeys: one payment = every webhook that shares its PSP reference ── */
@@ -374,7 +406,7 @@ function rowHtml(it){
     <div class="rr"><div>${when(f.t)}</div><div>${fms(f.ms)}</div></div></div>`}
 function setItems(items){const el=$("list"),st=el.scrollTop,vk=S.view+"/"+S.group;let anchor=null;
   if(V.view!==vk){V.view=vk;el.scrollTop=0}
-  else if(st>0&&V.items.length){const i=at(st);anchor={k:V.items[i].k,off:st-V.top[i]}}
+  else if((st>0||el.matches(":hover"))&&V.items.length){const i=at(st);anchor={k:V.items[i].k,off:st-V.top[i]}}
   V.items=items;V.top=[0];for(let i=0;i<items.length;i++)V.top[i+1]=V.top[i]+items[i].h;$("rows").style.height=V.top[items.length]+"px";
   if(anchor){const i=items.findIndex(x=>x.k===anchor.k);if(i>=0)el.scrollTop=V.top[i]+anchor.off}
   paint(true)}
@@ -395,12 +427,12 @@ addEventListener("resize",()=>paint());
 const GLABEL={env:k=>k||"No environment",biz:k=>k?"Business "+k:"No business",event:k=>k||"Other requests"};
 const gkey=f=>S.group==="env"?ref(f).env:S.group==="biz"?ref(f).biz:(f.summary&&f.summary.event)||"";
 function listState(html){$("list").hidden=true;V.items=[];V.top=[0];const e=$("lstate");e.hidden=false;e.innerHTML=html}
-function renderList(){const a=all(),vis=visible();renderFilters();syncExport(vis);
+function renderList(){const a=all(),vis=visible();renderFilters();syncExport(vis);renderHold();
   let rows;
   if(S.view==="journeys"){const ids=new Set(vis.map(f=>f.id));rows=journeys(a).filter(g=>g.flows.some(f=>ids.has(f.id))).map(g=>({k:"j:"+g.key,h:ROW,g}))}
   else rows=vis.map(f=>({k:f.id,h:ROW,f}));
   const what=S.view==="journeys"?"payment":"request",narrowed=vis.length!==a.length;
-  $("count").textContent=!a.length?"":S.view==="journeys"?plural(rows.length,what):narrowed?`${vis.length} of ${a.length}`:plural(a.length,what);
+  setText($("count"),!a.length?"":S.view==="journeys"?plural(rows.length,what):narrowed?`${vis.length} of ${a.length}`:plural(a.length,what));
   if(!S.loaded)return listState(`<h3>Connecting…</h3>`);
   if(!a.length)return listState(`${document.querySelector(".brand svg").outerHTML}<h3>Waiting for the first request</h3>${S.status.publicUrl?`<div>Send a webhook to</div><code>${esc(S.status.publicUrl)}</code><div>or create one with <b>New webhook</b>.</div>`:`<div>Create one with <b>New webhook</b>.</div>`}`);
   if(!rows.length){listState(narrowed?`<h3>Nothing matches</h3><div>No ${what} matches the search and filters.</div><button id="reset">Reset filters</button>`:`<h3>No payments yet</h3><div>Adyen notifications for the same payment are grouped here.</div>`);if($("reset"))$("reset").onclick=resetFilters;return}
@@ -418,8 +450,13 @@ const MAXL=400,MAXC=60000;
 function codeBlock(raw,key,id){if(!raw)return`<pre class="muted">Empty</pre>`;let json=true,t;try{t=JSON.stringify(JSON.parse(raw),null,2)}catch{json=false;t=raw}
   const lines=t.split("\n"),cut=!S.more.has(id+key)&&(lines.length>MAXL||t.length>MAXC);if(cut)t=lines.slice(0,MAXL).join("\n").slice(0,MAXC);
   return `<pre>${mark(json?paintJSON(esc(t)):esc(t))}</pre>${cut?`<button class="more" data-more="${key}">Show all of it (${lines.length>MAXL?lines.length+" lines":bytes(raw.length)})</button>`:""}`}
+const inList=id=>id&&S.flows.has(id);
+function attemptText(a){return a.error?esc(a.error):a.refused?`HTTP ${esc(a.status)} with {"success":false}`:`HTTP ${esc(a.status)}`}
 function explain(d){const s=d.summary,port=S.status.backendPort||3001;
-  if(d.held)return["warn","clock","Held by the inspector. Your backend hasn't seen it yet.","held"];
+  if(d.blocked)return["warn","shield",`Blocked by the inspector: <b>${esc(d.method)} ${esc(d.path.split("?")[0])}</b> isn't an allowed webhook route, so your backend never saw it. If it's a real webhook, add it to <span class="mono">ROUTES</span> in start.env.`];
+  if(d.held)return["warn","clock",`Held. The sender got <b>200 [accepted]</b>, so it won't send this again. Your backend hasn't seen it yet.${d.attempt?` The last delivery failed (${attemptText(d.attempt)}).${inList(d.attempt.id)?` <a href="#" data-goto="${esc(d.attempt.id)}">Open that attempt</a>`:""}`:""}`,"held"];
+  if(d.dropped)return["warn","x","Dropped. The sender got <b>200 [accepted]</b> and your backend never saw it."];
+  if(d.delivered)return["info","ok",`Held, then delivered to your backend.${inList(d.delivered)?` <a href="#" data-goto="${esc(d.delivered)}">Open the delivered copy</a>`:""}`];
   if(d.injected)return["warn","flask",`The inspector answered HTTP ${esc(d.injected)} itself (failure testing). Your backend never saw this request.`];
   if(d.error)return["bad","x",`Your backend on port ${port} didn't answer (${esc(d.error)}). Is it running?`];
   if(!d.status)return["warn","clock","Waiting for the backend to respond…"];
@@ -427,10 +464,12 @@ function explain(d){const s=d.summary,port=S.status.backendPort||3001;
   if(d.status===401||d.status===403)return["bad","x",`The backend rejected this request (HTTP ${d.status}): missing or invalid auth or signature.`];
   if(d.status===404)return["bad","x","No backend route matches this path (HTTP 404). Check the URL configured at the sender."];
   if(d.status>=400)return["bad","x",`The backend refused this request (HTTP ${d.status}). See the response below.`];
+  if(d.refused)return["bad","x",`Your backend answered HTTP ${d.status} but refused it with <span class="mono">{"success":false}</span>. On <span class="mono">/payment-webhook/adyen</span> that usually means the HMAC check failed or the handler threw. Check the backend logs.`];
   if(s&&s.success===false)return["warn","warn",`Delivered, but Adyen reports this ${esc(s.event||"event")} as failed${s.reason?`: “${esc(s.reason)}”`:""}.`];
+  if(d.origin==="delivered")return["info","ok","Delivered from the hold."];
   return["ok"]}
 const FIELDS=[["amount","Amount"],["status","Status"],["pspReference","PSP reference"],["originalReference","Original reference"],["merchantReference","Merchant reference"],["reference","Reference"],["id","ID"],
-  ["merchantAccount","Merchant account"],["paymentMethod","Payment method"],["reason","Reason"],["environment","Environment"],["items","Items in batch"]];
+  ["merchantAccount","Merchant account"],["paymentMethod","Payment method"],["reason","Reason"],["environment","Adyen environment"],["items","Items in batch"]];
 const LABELS={event:"Event",success:"Success",live:"Live",...Object.fromEntries(FIELDS)};
 const COPYABLE=new Set(["pspReference","originalReference","merchantReference","id","reference"]);
 function kv(d){const s=d.summary||{};return FIELDS.filter(([k])=>s[k]!=null&&s[k]!==""&&!(k==="items"&&s[k]===1))
@@ -455,13 +494,13 @@ function journeyBox(d){const k=jkey(d);if(!k)return"";const fs=all().filter(f=>j
     <ol class="timeline">${j.flows.map((f,i)=>{const s=f.summary,key=[s.event,s.pspReference,s.success].join("|"),dup=f.origin==="tunnel"&&seen.has(key);if(f.origin==="tunnel")seen.add(key);const gap=i?f.t-j.flows[i-1].t:0;
       return `<li data-id="${esc(f.id)}" class="${f.id===d.id?"cur":""}" title="Open this webhook"><i class="dot ${dotKind(f)}"></i><b>${esc(s.event)}</b>${tags(f)}${dup?tag("Duplicate","","Adyen delivered this same event more than once"):""}<span class="spacer"></span><span class="gap">${gap>=1?"+"+span(gap):""}</span><span class="rr">${when(f.t)}</span><span class="sc${isProblem(f)?" crit":""}" title="What your backend answered">${esc(codeTxt(f))}</span></li>`}).join("")}</ol></section>`}
 const tools=(c,href)=>`<span class="tools"><button class="ghost icon" data-c="${c}" title="Copy">${ico("copy")}</button>${href?`<a class="btn ghost icon" href="${href}" download title="Download">${ico("dl")}</a>`:""}</span>`;
-function overviewTab(d){const [cls,ic,msg,kind]=explain(d),rows=kv(d);
-  return `${cls!=="ok"?`<div class="explain ${cls}">${ico(ic)}<div class="grow">${msg}</div>${kind==="held"?`<button class="primary" id="bRelease">Release</button><button id="bDrop">Drop</button>`:""}</div>`:""}
+function overviewTab(d){const [cls,ic,msg,kind]=explain(d),rows=kv(d),src=inList(d.source)?` <a href="#" data-goto="${esc(d.source)}">Open the original</a>`:"";
+  return `${cls!=="ok"?`<div class="explain ${cls}">${ico(ic)}<div class="grow">${msg}${src}</div>${kind==="held"?`<button class="primary" data-act="release" title="Send it to your backend now (r)">${ico("play")}Deliver</button><button class="danger" data-act="drop">Drop</button>`:""}</div>`:""}
   ${journeyBox(d)}
   ${rows?`<section><header><h4>Details</h4></header><dl class="kv">${rows}</dl></section>`:""}
   <input class="note" id="note" placeholder="Add a note…" value="${esc(d.note)}" aria-label="Note" autocomplete="off">
   <section><header><h4>Request body</h4><span class="faint">${bytes(d.size)}${d.reqCut?" · Truncated":""}</span>${tools("reqBody",dl(d,"request"))}</header>${codeBlock(d.reqBody,"req",d.id)}</section>
-  <section><header><h4>Response</h4>${d.respCut?'<span class="faint">Truncated</span>':""}${tools("respBody",d.status?dl(d,"response"):"")}</header>
+  <section><header><h4>${byInspector(d)?"Answer from the inspector":"Response"}</h4>${d.respCut?'<span class="faint">Truncated</span>':""}${tools("respBody",d.status?dl(d,"response"):"")}</header>
     ${d.respBody?codeBlock(d.respBody,"resp",d.id):d.error?`<pre class="tx-crit">${esc(d.error)}</pre>`:'<pre class="muted">Empty</pre>'}</section>`}
 function headersTab(d){return `<section><header><h4>Request headers</h4><span class="faint">${d.reqHeaders.length}</span>${tools("reqHeaders")}</header>${headersTable(d.reqHeaders)}</section>
   <section><header><h4>Response headers</h4><span class="faint">${d.respHeaders.length}</span></header>${headersTable(d.respHeaders)}</section>`}
@@ -472,7 +511,7 @@ function renderDetail(reset){const el=$("detail"),d=S.detail;
   const st=reset?0:el.scrollTop,s=d.summary,hasLogs=!!(S.status.logs&&S.status.logs.length);if(S.tab==="logs"&&!hasLogs)S.tab="overview";
   const tabs=[["overview","Overview"],["headers","Headers"],...(hasLogs?[["logs","Logs"]]:[])];
   el.innerHTML=`<div class="dtop"><div class="dh"><h1>${esc(title(d))}</h1>${tags(d)}
-   <div class="actions"><button class="primary" id="bReplay" title="Send this exact request to your backend again (r)">${ico("replay")}Replay</button>
+   <div class="actions">${d.held||d.blocked?"":`<button class="primary" id="bReplay" title="Send this exact request to your backend again (r)">${ico("replay")}Replay</button>`}
     <button id="bEdit" title="Change the body or headers, then send (e)">Edit &amp; resend</button>
     <button id="bPin" aria-pressed="${!!d.pinned}" title="${d.pinned?"Unpin (p)":"Pin it: it gets a star, shows under the Pinned filter, and is never dropped from history (p)"}">${ico(d.pinned?"starf":"star")}${d.pinned?"Pinned":"Pin"}</button>
     <details class="menu"><summary class="btn">Copy${ico("chev")}</summary><div class="items">
@@ -502,7 +541,16 @@ function renderLogs(id){const L=S.logs[id],body=$("logBody");if(!body||!L)return
   body.innerHTML=ls.length?`<pre>${ls.map(l=>`<span class="${/\bERROR\b/.test(l)?"tx-crit":/\bWARN\b/.test(l)?"tx-warn":NOISE.test(l)?"lg-dim":""}">${mark(esc(l))}</span>`).join("\n")}</pre>`:
     `<pre class="muted">${pick.mode==="m"?(L.refs.length?"No lines mention "+esc(L.refs.join(", "))+".":"This request has no PSP or merchant reference to look for."):"Nothing was logged around this request."}</pre>`}
 /* detail actions */
-async function replay(){if(!S.detail)return;try{const r=await post(`/api/flows/${S.detail.id}/replay`);S.pendingSel=r.id;toast("Replayed. Opening the result…")}catch(e){toast("Replay failed: "+e.message)}}
+function ask(head,text,btns){return new Promise(res=>{const d=$("ask");if(d.open)d.close();
+  $("askTitle").textContent=head;$("askText").textContent=text;
+  $("askBtns").innerHTML=[{v:"",label:"Cancel",cls:"ghost"},...btns].map(b=>`<button value="${esc(b.v)}" class="${b.cls||""}">${esc(b.label)}</button>`).join("");
+  d.returnValue="";d.onclose=()=>{d.onclose=null;res(d.returnValue)};d.showModal();
+  ($("askBtns").querySelector(".primary")||$("askBtns").firstElementChild).focus()})}
+async function flowAct(a){const d=S.detail;if(!d)return;
+  if(a==="drop"&&await ask("Drop this webhook?","The sender already got 200 [accepted], so it won't send it again. It stays in the list as dropped but never reaches your backend.",[{v:"ok",label:"Drop",cls:"danger"}])!=="ok")return;
+  try{await post(`/api/flows/${d.id}/${a}`);toast(a==="release"?"Delivering to the backend…":"Dropped")}catch(err){toast(err.message)}}
+function goTo(id){if(!S.flows.has(id)){toast("That request is no longer in the list");return}select(id);reveal(id)}
+async function replay(){if(!S.detail||S.detail.blocked)return;if(S.detail.held)return flowAct("release");try{const r=await post(`/api/flows/${S.detail.id}/replay`);S.pendingSel=r.id;toast("Replayed. Opening the result…")}catch(e){toast("Replay failed: "+e.message)}}
 async function togglePin(){const d=S.detail;if(!d)return;try{await post(`/api/flows/${d.id}/pin`,{pinned:!d.pinned})}catch(e){toast("Could not pin: "+e.message);return}d.pinned=!d.pinned;renderDetail();toast(d.pinned?"Pinned. Find it with the Pinned filter":"Unpinned")}
 let noteT;
 $("detail").addEventListener("input",e=>{if(e.target.id!=="note"||!S.detail)return;const id=S.detail.id,v=e.target.value;S.detail.note=v;clearTimeout(noteT);noteT=setTimeout(()=>post(`/api/flows/${id}/note`,{note:v}).catch(()=>toast("Note not saved")),500)});
@@ -514,9 +562,10 @@ $("detail").addEventListener("click",async e=>{const d=S.detail;if(!d)return;
   const mo=e.target.closest("[data-more]");if(mo){S.more.add(d.id+mo.dataset.more);renderDetail();return}
   const lf=e.target.closest("[data-file]");if(lf){S.logUser={file:lf.dataset.file,mode:S.logPick.mode};renderLogs(d.id);return}
   const lm=e.target.closest("[data-lm]");if(lm){S.logUser={file:S.logPick.file,mode:lm.dataset.lm};renderLogs(d.id);return}
+  const g=e.target.closest("[data-goto]");if(g){e.preventDefault();goTo(g.dataset.goto);return}
+  const ab=e.target.closest("[data-act]");if(ab)return flowAct(ab.dataset.act);
   const id=e.target.closest("button,a")?.id;
   if(id==="bReplay")return replay();if(id==="bEdit")return openEditor(d);if(id==="bPin")return togglePin();
-  if(id==="bRelease"||id==="bDrop"){try{await post(`/api/flows/${d.id}/${id==="bRelease"?"release":"drop"}`);toast(id==="bRelease"?"Released to the backend":"Dropped")}catch(err){toast(err.message)}return}
   if(id==="logLoad")return loadLogs(d.id,true);
   const b=e.target.closest("[data-c]");if(!b)return;const c=b.dataset.c;b.closest("details")?.removeAttribute("open");
   if(c==="reqBody")copy(d.reqBody,"Request body copied");else if(c==="respBody")copy(d.respBody||d.error||"","Response copied");
@@ -602,11 +651,11 @@ $("list").addEventListener("click",e=>{const h=e.target.closest(".ghead");if(h){
   const r=e.target.closest(".row");if(!r)return;
   if(r.dataset.id)return select(r.dataset.id);const it=V.items.find(x=>x.g&&x.g.key===r.dataset.key);if(it)select(idOf(it))});
 function move(n){const its=V.items.filter(it=>!it.head);if(!its.length)return;let i=its.findIndex(it=>holds(it,S.sel));i=Math.max(0,Math.min(its.length-1,i<0?0:i+n));select(idOf(its[i]));reveal(idOf(its[i]))}
-document.addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey||$("composer").open)return;
+document.addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey||$("composer").open||$("ask").open)return;
   const k=e.key;if(k==="ArrowDown"||k==="j"){move(1);e.preventDefault()}else if(k==="ArrowUp"||k==="k"){move(-1);e.preventDefault()}
   else if(k==="r")replay();else if(k==="e")openEditor(S.detail);else if(k==="p")togglePin();else if(k==="n")openComposer();
   else if(k==="/"){$("q").focus();e.preventDefault()}});
-$("clear").onclick=async()=>{if(!confirm("Remove all requests from the inspector, including its saved history and pinned ones?"))return;await post("/api/clear");S.sel=null;S.detail=null;S.logs={};renderDetail(true);toast("Cleared")};
+$("clear").onclick=async()=>{if(await ask("Clear the list?","Removes every request from the inspector, including its saved history and pinned ones. Held webhooks are kept.",[{v:"ok",label:"Clear",cls:"danger"}])!=="ok")return;await post("/api/clear");S.sel=null;S.detail=null;S.logs={};renderDetail(true);toast("Cleared")};
 $("pub").onclick=()=>S.status.publicUrl&&copy(S.status.publicUrl,"Public URL copied");
 $("newBtn").onclick=openComposer;
 $("importBtn").onclick=()=>{$("dataMenu").removeAttribute("open");$("importFile").click()};
@@ -614,14 +663,58 @@ $("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{co
 function paintTheme(){const t=document.documentElement.dataset.theme;$("themeBtn").innerHTML=ico(t==="dark"?"sun":"moon")}
 $("themeBtn").onclick=()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;localStorage.setItem("aio-theme",t);paintTheme()};
 /* mode */
+async function setMode(body){const st=S.status,n=st.held||0;
+  if(body.kind==="forward"&&(st.mode||{}).kind==="hold"&&n&&!(st.job&&st.job.running)){
+    const c=await ask(`${plural(n,"webhook")} still held`,`Deliver ${n===1?"it":"them"} to your backend first (oldest first) and then forward new ones, or switch now and leave ${n===1?"it":"them"} waiting here.`,
+      [{v:"leave",label:"Switch, keep them held"},{v:"deliver",label:"Deliver, then forward",cls:"primary"}]);
+    if(c==="deliver"){const r=await post("/api/deliver",{thenForward:true});toast(`Delivering ${r.total}, then forwarding…`);return}
+    if(c!=="leave")return}
+  const r=await post("/api/mode",body);S.status.mode=r.mode;paintMode();renderHold()}
 $("modeMenu").addEventListener("click",async e=>{const b=e.target.closest("[data-mode]");if(!b)return;$("modeMenu").removeAttribute("open");
-  try{const r=await post("/api/mode",{kind:b.dataset.mode,status:b.dataset.status,delay:b.dataset.delay});S.status.mode=r.mode;paintMode()}catch(err){toast(err.message)}});
-$("modeOff").onclick=async()=>{const r=await post("/api/mode",{kind:"forward"});S.status.mode=r.mode;paintMode()};
-function paintMode(){const m=S.status.mode||{kind:"forward"},txt={forward:"Forwarding",fail:`Answering ${m.status}`,delay:`Delaying ${m.delay} s`,hold:"Holding requests"}[m.kind];
-  $("mtxt").textContent=txt;$("mdot").className="dot "+(m.kind==="forward"?"good":"warn");
-  $("modeBanner").classList.toggle("show",m.kind!=="forward");
-  $("modeText").innerHTML={fail:`Failure testing is on: every incoming request gets <b>HTTP ${m.status}</b> from the inspector and never reaches your backend.`,
-    delay:`Failure testing is on: every incoming request waits <b>${m.delay} s</b> before it reaches your backend.`,hold:"Failure testing is on: incoming requests are <b>held</b> until you release or drop them."}[m.kind]||"";
+  try{await setMode({kind:b.dataset.mode,status:b.dataset.status,delay:b.dataset.delay})}catch(err){toast(err.message)}});
+$("modeOff").onclick=()=>setMode({kind:"forward"}).catch(err=>toast(err.message));
+const heldShown=()=>filtersOn()||S.q?visible().filter(f=>f.held):[];
+function lastRun(j){const p=[`${j.ok} delivered`];if(j.failed)p.push(`${j.failed} failed and still held`);
+  const took=j.finished&&j.started?` in ${span(Math.max(0,j.finished-j.started))}`:"";
+  const why=j.error||(j.stop==="user"?"Stopped by you.":j.switched?"Then switched to forwarding.":"");return ` <span class="muted">Last run, finished ${j.finished?clock(j.finished):""}: ${p.join(", ")}${took}. ${esc(why)}</span>`}
+function setActs(list){const box=$("holdActs"),key=list.map(b=>b.h+"|"+(b.cls||"")).join(",");
+  if(box._key!==key){box._key=key;box.innerHTML=list.map(b=>`<button class="${b.cls||""}" data-h="${b.h}">${b.icon?ico(b.icon):""}<span>${esc(b.label)}</span></button>`).join("");return}
+  list.forEach((b,i)=>{const sp=box.children[i]&&box.children[i].querySelector("span");if(sp)setText(sp,b.label)})}
+function runInfo(j){const el=Math.max(1,Date.now()/1000-j.started),rate=j.done/el,left=rate>0?(j.total-j.done)/rate:0,o=[];
+  if(j.done>=3)o.push((rate>=1?rate.toFixed(1)+"/s":Math.round(rate*60)+"/min")+` · about ${span(left)} left`);
+  const c=j.current&&S.flows.get(j.current);if(c){const s=c.summary||{},rf=s.merchantReference||s.reference||"";o.push(`now: <a href="#" data-goto="${esc(c.id)}">${esc(title(c))}${rf?" "+esc(rf):""}</a>`)}
+  return o.length?" · "+o.join(" · "):""}
+function renderHold(){const st=S.status,j=st.job,n=st.held||0,holding=(st.mode||{}).kind==="hold",bar=$("holdbar");
+  const recent=j&&!j.running&&j.finished&&Date.now()/1000-j.finished<600;
+  if(!(n||holding||(j&&j.running)||recent)){bar.classList.remove("show");return}
+  const mn=heldShown().length,fh=all().filter(f=>f.held&&f.attempt).length,onlyF=F.status.size===1&&F.status.has("dfailed");let text,acts=[];
+  const showF=fh&&!onlyF?[{h:"showfailed",label:j&&j.running?"Show the failed ones":`Show ${fh} that failed`}]:[];
+  if(j&&j.running){const pct=j.total?Math.round(j.done/j.total*100):0;
+    text=`<b>Delivering held webhooks, oldest first</b> · ${j.done} of ${j.total} · ${j.ok} delivered${j.failed?` · <span class="tx-crit">${j.failed} failed</span>`:""}${runInfo(j)}${j.thenForward?" · then forwarding":""}<div class="prog"><i style="width:${pct}%"></i></div>`;
+    acts=[...showF,{h:"stop",label:"Stop",cls:"danger",icon:"x"}]}
+  else if(n){text=`<b>${plural(n,"webhook")} held.</b> The sender got 200 [accepted], so it won't send ${n===1?"it":"them"} again. Your backend hasn't seen ${n===1?"it":"them"} yet.${recent?lastRun(j):""}`;
+    acts=[...(holding?[{h:"allfwd",label:"Deliver all, then forward",cls:"primary",icon:"play"},{h:"all",label:`Deliver all ${n}`}]:[{h:"all",label:`Deliver all ${n}`,cls:"primary",icon:"play"}]),
+      ...(mn&&mn<n?[{h:"match",label:`Deliver ${mn} filtered`}]:[]),...(mn?[{h:"dropmatch",label:`Drop ${mn} filtered`,cls:"danger"}]:[]),...showF]}
+  else if(holding){text=`<b>Holding.</b> New webhooks get 200 [accepted] and wait here until you deliver them.${recent?lastRun(j):""}`;acts=[{h:"forward",label:"Start forwarding"}]}
+  else text=lastRun(j).trim();
+  if(bar._t!==text){bar._t=text;$("holdText").innerHTML=text}setActs(acts);bar.classList.add("show")}
+$("holdbar").addEventListener("click",async e=>{const g=e.target.closest("[data-goto]");if(g){e.preventDefault();goTo(g.dataset.goto);return}
+  const b=e.target.closest("[data-h]");if(!b)return;const h=b.dataset.h;
+  try{if(h==="stop"){await post("/api/deliver/stop");toast("Stopping after the current one…");return}
+    if(h==="showfailed"){F.status.clear();F.status.add("dfailed");renderList();return}
+    if(h==="forward")return await setMode({kind:"forward"});
+    const ids=h==="match"||h==="dropmatch"?heldShown().map(f=>f.id):null,n=ids?ids.length:S.status.held;
+    if(h==="dropmatch"){if(await ask(`Drop ${plural(n,"held webhook")}?`,`The sender already got 200 [accepted], so it won't send ${n===1?"it":"them"} again. They stay in the list as dropped but never reach your backend.`,[{v:"ok",label:`Drop ${n}`,cls:"danger"}])!=="ok")return;
+      const r=await post("/api/held/drop",{ids});toast(`Dropped ${r.dropped}`);return}
+    const every=!ids;
+    if(await ask(every?"Deliver all held webhooks?":`Deliver ${plural(n,"held webhook")}?`,`${every?`${plural(n,"webhook")} right now, plus any that arrive before you confirm. `:""}They go to your backend on :${S.status.backendPort||3001} one at a time, oldest first, and your backend processes them for real.${h==="allfwd"?" When they're all delivered, new webhooks go straight to the backend.":""} You can stop at any time.`,
+      [{v:"ok",label:h==="allfwd"?"Deliver all, then forward":every?"Deliver all":`Deliver ${n}`,cls:"primary"}])!=="ok")return;
+    const r=await post("/api/deliver",ids?{ids}:{thenForward:h==="allfwd"});toast(`Delivering ${r.total}…`)}catch(err){toast(err.message)}});
+function paintMode(){const m=S.status.mode||{kind:"forward"},txt={forward:"Forwarding",fail:`Answering ${m.status}`,delay:`Delaying ${m.delay} s`,hold:"Holding webhooks"}[m.kind];
+  setText($("mtxt"),txt);$("mdot").className="dot "+(m.kind==="forward"?"good":m.kind==="hold"?"hold":"warn");
+  $("modeBanner").classList.toggle("show",m.kind==="fail"||m.kind==="delay");
+  $("modeText").innerHTML={fail:`Failure testing is on: every incoming request gets <b>HTTP ${m.status}</b> from the inspector and never reaches your backend. Adyen will retry these.`,
+    delay:`Failure testing is on: every incoming request waits <b>${m.delay} s</b> before it reaches your backend.`}[m.kind]||"";
   for(const b of document.querySelectorAll("[data-mode]"))b.setAttribute("aria-checked",b.dataset.mode===m.kind&&(!b.dataset.status||+b.dataset.status===m.status)&&(!b.dataset.delay||+b.dataset.delay===m.delay))}
 /* alerts */
 function paintBell(){$("bellBtn").innerHTML=ico(S.alerts?"bell":"bellx");$("bellBtn").title=S.alerts?"Alerts are on: you get a notification when a webhook that passes your filters fails":"Alert me when a webhook fails"}
@@ -638,19 +731,24 @@ function alertFor(f){if(S.notified.has(f.id)||f.origin!=="tunnel"||f.restored||!
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){S.unseen=0;paintTitle()}});
 
 /* ── live updates ── */
-async function pollFlows(){let d;
+function paintPub(){setText($("pubv"),S.status.publicUrl||"");$("pub").hidden=!S.status.publicUrl}
+async function pollFlows(){let d,wait=0;
   try{d=await api(`/api/flows?since=${S.v}${S.loaded?"&wait=1":""}`);$("conn").classList.remove("show")}catch{$("conn").classList.add("show");setTimeout(pollFlows,2000);return}
-  try{if(d.reset){S.flows.clear();S.logs={}}const first=!S.loaded;
+  try{Object.assign(S.status,{held:d.held,job:d.job,mode:d.mode,publicUrl:d.publicUrl});paintPub();paintMode();
+    if(d.reset){S.flows.clear();S.logs={}}const first=!S.loaded;
     for(const f of d.flows){S.flows.set(f.id,f);if(first)S.notified.add(f.id);else alertFor(f)}
     S.ids=d.ids;const keep=new Set(d.ids);for(const id of [...S.flows.keys()])if(!keep.has(id))S.flows.delete(id);S.loaded=true;S.v=d.v;
-    if(d.flows.length||d.reset||first){if(S.q)await doSearch();else renderList();
+    if(!(d.flows.length||d.reset||first))renderHold();
+    else{wait=150;if(S.q)await doSearch();else renderList();
       if(S.pendingSel&&S.flows.has(S.pendingSel)){const id=S.pendingSel;S.pendingSel=null;select(id);reveal(id)}
       else if(S.sel&&!S.flows.has(S.sel)){S.sel=null;S.detail=null;renderDetail(true);paint(true)}
       else if(!S.sel){const top=V.items.find(it=>!it.head);if(top)select(idOf(top))}
       else if(d.flows.some(f=>f.id===S.sel))select(S.sel,true)}}
-  finally{setTimeout(pollFlows,0)}}
-async function pollStatus(){try{const s=await api("/api/status");S.status=s;$("pubv").textContent=s.publicUrl||"";$("pub").hidden=!s.publicUrl;
-    $("bdot").className="dot "+(s.backend?"good":"crit");$("btxt").textContent=`Backend :${s.backendPort}${s.backend?"":" is down"}`;$("adv").href=s.mitmwebUrl;paintMode();
-    if(!S.flows.size)renderList()}catch{}setTimeout(pollStatus,3000)}
+  finally{setTimeout(pollFlows,wait)}}
+async function pollStatus(){try{const s=await api("/api/status");S.status=s;paintPub();
+    $("bdot").className="dot "+(s.backend?"good":"crit");setText($("btxt"),`Backend :${s.backendPort}${s.backend?"":" is down"}`);$("adv").href=s.mitmwebUrl;paintMode();
+    const rs=s.routes||[],open=rs[0]==="*";$("rstat").classList.toggle("open",open);setText($("rtxt"),open?"All paths open":plural(rs.length,"webhook route"));
+    $("rstat").title=open?"Anyone with the public URL can reach every backend route":"The tunnel can only reach:\n"+rs.join("\n");
+    if(!S.flows.size)renderList();else renderHold()}catch{}setTimeout(pollStatus,3000)}
 paintTheme();paintBell();renderList();renderDetail();pollStatus();pollFlows();
 </script></body></html>
