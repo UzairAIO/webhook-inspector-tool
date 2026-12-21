@@ -13,7 +13,8 @@ tunnel (e.g. tunnl.gg) -> mitmweb reverse proxy + this addon -> your backend
 - Adyen-aware: summarises notifications and links the webhooks of one payment into a journey (Authorised → Captured → Refunded, …)
 - Replay, edit & resend, compose new webhooks (optionally HMAC-signed with a key from your `.env`)
 - Failure testing: answer 500/503/429, add delay, or hold requests and release/drop them
-- Backend log lookup around each request, notes, and pins (a pinned request is never dropped from history)
+- Backend log lookup around each request, notes, and pins
+- Keeps the newest 500 requests; a pinned request, or the one you have open, is never dropped
 - History across restarts, import/export (JSON, NDJSON, CSV, HAR), copy as cURL/fetch/Markdown
 - Light (default) and dark theme, desktop alerts for failures
 

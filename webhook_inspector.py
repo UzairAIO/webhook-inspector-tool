@@ -20,6 +20,7 @@ from mitmproxy import io as mio
 from mitmproxy.addons.savehar import SaveHar
 
 MAX_FLOWS = 500
+OPEN_SECS = 300  # a request a page reported as open stays this long, even past MAX_FLOWS
 MAX_BODY = 256 * 1024
 LOG_TAIL = 40 * 1024 * 1024
 PAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webhook_inspector.html")
@@ -33,10 +34,12 @@ FILTER_KEYS = {"event", "status", "method", "path", "psp", "ref", "success", "am
                "header", "h", "field", "key", "ms", "is", "has", "from", "ip", "note", "hmac"}
 HMAC_KEYS = ("ADYEN_PAYMENT_HMAC_KEY", "ADYEN_PLATFORM_TRANSFER_HMAC_KEY", "ADYEN_PLATFORM_TRANSACTION_HMAC_KEY", "ADYEN_ONBOARDING_HMAC_KEY")
 
-# AIO wordmark (header) and app icon (favicon), paths from the web dashboard's AIOLogo component.
+# AIO wordmark (header) and favicon (same look as the web dashboard's favicon), paths from its AIOLogo component.
 LOGO = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1874.34 903.08" role="img" aria-label="AIO"><g fill="#F9674E"><path d="M942.36,0c-48.63,0-88.32,39.69-88.32,88.32s39.56,88.32,88.32,88.32,88.32-39.69,88.32-88.32S990.99,0,942.36,0ZM942.36,132.89c-24.66,0-44.57-19.91-44.57-44.57s20.05-44.57,44.57-44.57,44.57,19.91,44.57,44.57-19.91,44.57-44.57,44.57Z"/><path d="M1874.29,658.89v-188.43c0-50.66-6.64-124.35-64.07-179.35l.14.14c-55.27-52.97-128.69-59.2-179.22-59.2h-256.43c-57.17,0-129.64,6.91-183.83,60.82-25.74,25.47-43.35,57.84-52.29,96.18-5.42,23.16-7.99,49.04-7.99,81.41v.27c0,.1,0,1.96,0,5.52-.03,0-.05.02-.08.03v151.85c0,36.46,29.87,66.02,66.72,66.02s66.72-29.56,66.72-66.02v-199.79c4.96-36.7,36.39-64.99,74.45-64.99h328.69c41.5,0,75.15,33.65,75.15,75.15v255.65c0,41.5-33.65,75.15-75.15,75.15h-28.57c-2.4.16-4.82.26-7.26.26h-669.46c-96.45,0-142.91-59.6-170.95-99.84l-238.15-380.79c-23.03-37.52-50.93-58.86-109.59-58.86s-87.51,21.34-110.54,58.86l-241.36,384.15s-.1-.02-.15-.03L10.12,801.53c-19.44,30.85-10.03,71.71,21,91.27,31.04,19.56,71.96,10.41,91.39-20.44l30.53-48.45c5.43-8.22,10.93-17.04,16.71-26.43,3.38-5.38,9.34-14.88,17.27-27.5l53-84.12c-.05,0-.1-.02-.15-.02,81.76-130.16,202.7-322.66,202.7-322.66l226.77,362.64c82.63,123.68,169.74,176.37,289.75,176.37h619.83l83.78.56c116.97,0,211.58-95.4,211.58-213.08v-21.5s.07,0,0,0c.11-3.06,0-6.19,0-9.28Z"/><rect x="876.34" y="233.43" width="132.04" height="460.73" rx="66.02" ry="66.02"/></g></svg>"""
 
-ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AIO Inspector"><rect width="64" height="64" rx="14" fill="#F9674E"/><g fill="#fff" transform="translate(7 19.95) scale(0.02668)"><path d="M942.36,0c-48.63,0-88.32,39.69-88.32,88.32s39.56,88.32,88.32,88.32,88.32-39.69,88.32-88.32S990.99,0,942.36,0ZM942.36,132.89c-24.66,0-44.57-19.91-44.57-44.57s20.05-44.57,44.57-44.57,44.57,19.91,44.57,44.57-19.91,44.57-44.57,44.57Z"/><path d="M1874.29,658.89v-188.43c0-50.66-6.64-124.35-64.07-179.35l.14.14c-55.27-52.97-128.69-59.2-179.22-59.2h-256.43c-57.17,0-129.64,6.91-183.83,60.82-25.74,25.47-43.35,57.84-52.29,96.18-5.42,23.16-7.99,49.04-7.99,81.41v.27c0,.1,0,1.96,0,5.52-.03,0-.05.02-.08.03v151.85c0,36.46,29.87,66.02,66.72,66.02s66.72-29.56,66.72-66.02v-199.79c4.96-36.7,36.39-64.99,74.45-64.99h328.69c41.5,0,75.15,33.65,75.15,75.15v255.65c0,41.5-33.65,75.15-75.15,75.15h-28.57c-2.4.16-4.82.26-7.26.26h-669.46c-96.45,0-142.91-59.6-170.95-99.84l-238.15-380.79c-23.03-37.52-50.93-58.86-109.59-58.86s-87.51,21.34-110.54,58.86l-241.36,384.15s-.1-.02-.15-.03L10.12,801.53c-19.44,30.85-10.03,71.71,21,91.27,31.04,19.56,71.96,10.41,91.39-20.44l30.53-48.45c5.43-8.22,10.93-17.04,16.71-26.43,3.38-5.38,9.34-14.88,17.27-27.5l53-84.12c-.05,0-.1-.02-.15-.02,81.76-130.16,202.7-322.66,202.7-322.66l226.77,362.64c82.63,123.68,169.74,176.37,289.75,176.37h619.83l83.78.56c116.97,0,211.58-95.4,211.58-213.08v-21.5s.07,0,0,0c.11-3.06,0-6.19,0-9.28Z"/><rect x="876.34" y="233.43" width="132.04" height="460.73" rx="66.02" ry="66.02"/></g></svg>"""
+ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AIO Inspector"><g fill="#F9674E" transform="translate(2 17.55) scale(0.03201)"><path d="M942.36,0c-48.63,0-88.32,39.69-88.32,88.32s39.56,88.32,88.32,88.32,88.32-39.69,88.32-88.32S990.99,0,942.36,0ZM942.36,132.89c-24.66,0-44.57-19.91-44.57-44.57s20.05-44.57,44.57-44.57,44.57,19.91,44.57,44.57-19.91,44.57-44.57,44.57Z"/><path d="M1874.29,658.89v-188.43c0-50.66-6.64-124.35-64.07-179.35l.14.14c-55.27-52.97-128.69-59.2-179.22-59.2h-256.43c-57.17,0-129.64,6.91-183.83,60.82-25.74,25.47-43.35,57.84-52.29,96.18-5.42,23.16-7.99,49.04-7.99,81.41v.27c0,.1,0,1.96,0,5.52-.03,0-.05.02-.08.03v151.85c0,36.46,29.87,66.02,66.72,66.02s66.72-29.56,66.72-66.02v-199.79c4.96-36.7,36.39-64.99,74.45-64.99h328.69c41.5,0,75.15,33.65,75.15,75.15v255.65c0,41.5-33.65,75.15-75.15,75.15h-28.57c-2.4.16-4.82.26-7.26.26h-669.46c-96.45,0-142.91-59.6-170.95-99.84l-238.15-380.79c-23.03-37.52-50.93-58.86-109.59-58.86s-87.51,21.34-110.54,58.86l-241.36,384.15s-.1-.02-.15-.03L10.12,801.53c-19.44,30.85-10.03,71.71,21,91.27,31.04,19.56,71.96,10.41,91.39-20.44l30.53-48.45c5.43-8.22,10.93-17.04,16.71-26.43,3.38-5.38,9.34-14.88,17.27-27.5l53-84.12c-.05,0-.1-.02-.15-.02,81.76-130.16,202.7-322.66,202.7-322.66l226.77,362.64c82.63,123.68,169.74,176.37,289.75,176.37h619.83l83.78.56c116.97,0,211.58-95.4,211.58-213.08v-21.5s.07,0,0,0c.11-3.06,0-6.19,0-9.28Z"/><rect x="876.34" y="233.43" width="132.04" height="460.73" rx="66.02" ry="66.02"/></g></svg>"""
+
+FAVICON = "/favicon.svg?v=" + hashlib.md5(ICON.encode()).hexdigest()[:8]  # new URL whenever the icon changes, so browsers drop the cached one
 
 LOCKED = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AIO Inspector · locked</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
@@ -45,7 +48,7 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F6F6F
 img{width:48px;height:48px}h1{font-size:18px;margin:14px 0 6px}p{color:#53575D;margin:0}code{color:#C22D13}
 @media (prefers-color-scheme:dark){body{background:#17181A;color:#F4F4F4}.card{background:#1E1F22;border-color:#2C2E33}p{color:#B7BAC3}code{color:#FF8F7A}}</style></head>
 <body><div class="card"><img src="/favicon.svg" alt=""><h1>This inspector link has expired</h1>
-<p>Open the <code>Inspector:</code> link printed in the terminal that started it. It changes every time the inspector starts.</p></div></body></html>"""
+<p>Open the <code>Inspector:</code> link printed in the terminal that started it. It changes every time the inspector starts.</p></div></body></html>""".replace("/favicon.svg", FAVICON)
 
 
 def amount_parts(amount):
@@ -278,7 +281,7 @@ class Index(Base):
         with open(PAGE_FILE, encoding="utf-8") as fh:
             page = fh.read()
         self.set_header("Cache-Control", "no-store")
-        self.finish(page.replace("{{LOGO}}", LOGO).replace("{{ICON}}", ICON))
+        self.finish(page.replace("{{LOGO}}", LOGO).replace("{{ICON}}", ICON).replace("/favicon.svg", FAVICON))
 
 
 class Logo(Base):
@@ -294,6 +297,8 @@ class Flows(Base):
     async def get(self):
         since = int(self.get_argument("since", "0") or 0)
         d = self.dash
+        if self.get_argument("sel", ""):
+            d.open[self.get_argument("sel")] = time.time()
         if self.get_argument("wait", "") and since >= d.v and since >= d.reset_v:
             try:
                 await asyncio.wait_for(d.changed.wait(), 25)  # long-poll: answer as soon as something changes
@@ -312,7 +317,9 @@ class Search(Base):
 
 class Detail(Base):
     def get(self, fid):
-        self.json(self.dash.detail(self.meta(fid)))
+        m = self.meta(fid)
+        self.dash.open[fid] = time.time()
+        self.json(self.dash.detail(m))
 
 
 class Download(Base):
@@ -484,6 +491,7 @@ class Status(Base):
 class Dashboard:
     def __init__(self):
         self.flows = OrderedDict()
+        self.open = {}  # flow id -> last time a page had it open
         self.v = 0
         self.reset_v = 0
         self.server = None
@@ -721,8 +729,10 @@ class Dashboard:
             body = f.request.get_text(strict=False) or ""
             m["summary"], m["amount"] = summarize(body) if body else (None, None)
             m["hmac"] = self.check_hmac(f)
-            while len(self.flows) > MAX_FLOWS:  # drop the oldest request that is not pinned
-                old = next((k for k, x in self.flows.items() if not x["flow"].marked and k != f.id), None)
+            now = time.time()
+            self.open = {k: t for k, t in self.open.items() if now - t < OPEN_SECS}
+            while len(self.flows) > MAX_FLOWS:  # drop the oldest request that is neither pinned nor open in a page
+                old = next((k for k, x in self.flows.items() if not x["flow"].marked and k != f.id and k not in self.open), None)
                 self.flows.pop(old) if old else self.flows.popitem(last=False)
         self.touch(m)
 
