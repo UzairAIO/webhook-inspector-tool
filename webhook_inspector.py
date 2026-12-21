@@ -19,8 +19,9 @@ from mitmproxy import connection, ctx, flow, http
 from mitmproxy import io as mio
 from mitmproxy.addons.savehar import SaveHar
 
-MAX_FLOWS = 500
-OPEN_SECS = 300  # a request a page reported as open stays this long, even past MAX_FLOWS
+DEFAULT_ROUTES = "POST /api/webhook/payment-webhook/adyen,POST /api/webhook/platform,POST /api/webhook/onboarding-adyen"
+DELIVER_TIMEOUT = 120
+OPEN_SECS = 300  # a request a page reported as open stays this long, even past dash_max_flows
 MAX_BODY = 256 * 1024
 LOG_TAIL = 40 * 1024 * 1024
 PAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webhook_inspector.html")
@@ -31,7 +32,7 @@ NUM_RE = re.compile(r"(>=|<=|>|<|=)?\s*(-?\d+(?:\.\d+)?)")
 LOG_TS = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4}), (\d{1,2}):(\d{2}):(\d{2})\s*([AP]M)")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 FILTER_KEYS = {"event", "status", "method", "path", "psp", "ref", "success", "amount", "body", "resp", "response",
-               "header", "h", "field", "key", "ms", "is", "has", "from", "ip", "note", "hmac"}
+               "header", "h", "field", "key", "ms", "is", "has", "from", "ip", "note", "hmac", "account"}
 HMAC_KEYS = ("ADYEN_PAYMENT_HMAC_KEY", "ADYEN_PLATFORM_TRANSFER_HMAC_KEY", "ADYEN_PLATFORM_TRANSACTION_HMAC_KEY", "ADYEN_ONBOARDING_HMAC_KEY")
 
 # AIO wordmark (header) and favicon (same look as the web dashboard's favicon), paths from its AIOLogo component.
@@ -96,7 +97,8 @@ def summarize(text):
         }, major
     if isinstance(d.get("type"), str):
         data = d.get("data") if isinstance(d.get("data"), dict) else {}
-        cat = data.get("categoryData") if isinstance(data.get("categoryData"), dict) else {}
+        transfer = data.get("transfer") if isinstance(data.get("transfer"), dict) else {}
+        cat = next((c for c in (data.get("categoryData"), transfer.get("categoryData")) if isinstance(c, dict)), {})
         label, major = amount_parts(data.get("amount"))
         return {
             "kind": "event",
@@ -306,7 +308,8 @@ class Flows(Base):
                 pass
         reset = since < d.reset_v
         flows = [m["row"] for m in d.flows.values() if reset or m["v"] > since]
-        self.json({"v": d.v, "reset": reset, "ids": list(d.flows.keys()), "flows": flows})
+        self.json({"v": d.v, "reset": reset, "ids": list(d.flows.keys()), "flows": flows,
+                   "held": len(d.held_ids), "job": d.job, "mode": d.mode, "publicUrl": ctx.options.dash_public_url})
 
 
 class Search(Base):
@@ -428,14 +431,49 @@ class Note(Base):
 
 class Release(Base):
     def post(self, fid, action):
-        f = self.meta(fid)["flow"]
-        if not f.intercepted:
-            raise tornado.web.HTTPError(409, reason="Request is not held")
+        m = self.meta(fid)
+        if not m["flow"].metadata.get("wi_held"):
+            raise tornado.web.HTTPError(409, reason="This webhook is not held")
         if action == "drop":
-            f.kill()
-        f.resume()
-        self.dash.track(f)
-        self.dash.persist(f)
+            if self.dash.job and self.dash.job["running"]:
+                raise tornado.web.HTTPError(409, reason="Wait for the delivery run to finish, or stop it first")
+            self.json({"ok": True, "dropped": self.dash.drop([m])})
+            return
+        self.dash.start_delivery([fid], False)
+        self.json({"ok": True})
+
+
+class Deliver(Base):
+    def post(self):
+        b = self.body_json()
+        ids = [m["flow"].id for m in self.dash.pick_held(b)]
+        if not ids:
+            raise tornado.web.HTTPError(400, reason="No held webhooks match")
+        self.dash.start_delivery(ids, bool(b.get("thenForward")))
+        self.json({"ok": True, "total": len(ids)})
+
+
+class DeliverStop(Base):
+    def post(self):
+        if self.dash.job and self.dash.job["running"]:
+            self.dash.job["stop"] = "user"
+        self.json({"ok": True})
+
+
+class DropHeld(Base):
+    def post(self):
+        if self.dash.job and self.dash.job["running"]:
+            raise tornado.web.HTTPError(409, reason="Wait for the delivery run to finish, or stop it first")
+        self.json({"ok": True, "dropped": self.dash.drop(self.dash.pick_held(self.body_json()))})
+
+
+class PublicUrl(Base):
+    def post(self):
+        url = str(self.body_json().get("url") or "").strip()
+        if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?/?", url):
+            raise tornado.web.HTTPError(400, reason="Not a URL")
+        ctx.options.update(dash_public_url=url.rstrip("/"))
+        self.dash.notify()
         self.json({"ok": True})
 
 
@@ -443,11 +481,12 @@ class Mode(Base):
     def post(self):
         b = self.body_json()
         kind = b.get("kind") if b.get("kind") in ("forward", "fail", "delay", "hold") else "forward"
-        self.dash.mode = {"kind": kind, "status": int(b.get("status") or 500), "delay": float(b.get("delay") or 5)}
-        if kind != "hold":
-            for m in self.dash.flows.values():
-                if m["flow"].intercepted:
-                    m["flow"].resume()
+        try:
+            status, delay = int(b.get("status") or 500), float(b.get("delay") or 5)
+        except (TypeError, ValueError):
+            raise tornado.web.HTTPError(400, reason="Bad status or delay")
+        self.dash.mode = {"kind": kind, "status": status, "delay": delay}
+        self.dash.notify()
         self.json({"ok": True, "mode": self.dash.mode})
 
 
@@ -482,6 +521,10 @@ class Status(Base):
             "listenPort": ctx.options.listen_port,
             "mitmwebUrl": f"http://127.0.0.1:{ctx.options.web_port}/" + (f"?token={token}" if token else ""),
             "mode": d.mode,
+            "held": len(d.held_ids),
+            "heldMax": ctx.options.dash_held_max,
+            "job": d.job,
+            "routes": d.route_list(),
             "hmacKeys": sorted(d.keys()),
             "history": bool(ctx.options.dash_history),
             "logs": [os.path.basename(p.strip()) for p in ctx.options.dash_logs.split(",") if p.strip()],
@@ -499,6 +542,10 @@ class Dashboard:
         self.mode = {"kind": "forward", "status": 500, "delay": 5}
         self.history = None
         self._keys, self._keys_mtime = {}, None
+        self.held_ids = set()
+        self.waiting = {}
+        self.job = None
+        self.job_task = None
 
     def load(self, loader):
         loader.add_option("dash_port", int, 4040, "AIO Inspector dashboard port.")
@@ -507,16 +554,25 @@ class Dashboard:
         loader.add_option("dash_logs", str, "", "Comma-separated log files to search for a request's logs.")
         loader.add_option("dash_log_tz", str, "UTC", "Timezone of the log timestamps (UTC or local).")
         loader.add_option("dash_history", str, "", "File that keeps requests across restarts.")
+        loader.add_option("dash_routes", str, DEFAULT_ROUTES,
+                          "Comma-separated 'METHOD /path' the tunnel may reach; a trailing * matches a prefix, * alone allows everything.")
+        loader.add_option("dash_hold", bool, False, "Start in hold mode: answer webhooks with [accepted] and keep them until delivered.")
+        loader.add_option("dash_max_flows", int, 2000, "Requests kept in the inspector; held webhooks are always kept.")
+        loader.add_option("dash_held_max", int, 20000, "Most webhooks to hold; beyond this the inspector answers 503 so the sender retries later.")
 
     def running(self):
         if self.server:
             return
+        if ctx.options.dash_hold:
+            self.mode = {**self.mode, "kind": "hold"}
         self.restore()
         f = r"([0-9a-f\-]+)"
         routes = [
             (r"/", Index), (r"/favicon\.svg", Logo), (r"/favicon\.ico", Logo),
             (r"/api/flows", Flows), (r"/api/search", Search), (r"/api/export", Export), (r"/api/send", Send),
             (r"/api/import", Import), (r"/api/mode", Mode), (r"/api/clear", Clear), (r"/api/status", Status),
+            (r"/api/deliver", Deliver), (r"/api/deliver/stop", DeliverStop), (r"/api/held/drop", DropHeld),
+            (r"/api/public-url", PublicUrl),
             (rf"/api/flows/{f}", Detail), (rf"/api/flows/{f}/download", Download), (rf"/api/flows/{f}/logs", Logs),
             (rf"/api/flows/{f}/replay", Replay), (rf"/api/flows/{f}/pin", Pin), (rf"/api/flows/{f}/note", Note),
             (rf"/api/flows/{f}/(release|drop)", Release),
@@ -525,12 +581,24 @@ class Dashboard:
         self.server = app.listen(ctx.options.dash_port, address="127.0.0.1")
 
     def done(self):
+        if self.job and self.job["running"]:
+            self.job["stop"] = "shutdown"
         if self.server:
             self.server.stop()
         if self.history:
             self.history.close()
 
     # ── history ──
+    def open_history(self, path, mode, flows=()):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        fh = open(path, mode)
+        os.chmod(path, 0o600)
+        w = mio.FlowWriter(fh)
+        for f in flows:
+            w.add(f)
+        fh.flush()
+        return fh
+
     def restore(self):
         path = ctx.options.dash_history
         if not path:
@@ -547,23 +615,24 @@ class Dashboard:
                 ctx.log.warn(f"AIO Inspector: history partly unreadable ({e}), original kept as {path}.bak")
                 shutil.copyfile(path, path + ".bak")
         flows = sorted(latest.values(), key=lambda x: x.request.timestamp_start)
-        pinned, rest = [f for f in flows if f.marked], [f for f in flows if not f.marked]
-        room = max(0, MAX_FLOWS - len(pinned))
-        kept = sorted(pinned + rest[len(rest) - room:], key=lambda x: x.request.timestamp_start)
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        with open(path + ".tmp", "wb") as fh:  # compact: one record per flow
-            w = mio.FlowWriter(fh)
-            for f in kept:
-                w.add(f)
+        always = [f for f in flows if f.marked or f.metadata.get("wi_held")]
+        rest = [f for f in flows if not (f.marked or f.metadata.get("wi_held"))]
+        room = max(0, max(ctx.options.dash_max_flows, 1) - len(always))
+        kept = sorted(always + rest[len(rest) - room:], key=lambda x: x.request.timestamp_start)
+        with self.open_history(path + ".tmp", "wb", kept):
+            pass
         os.replace(path + ".tmp", path)
-        self.history = open(path, "ab")
+        self.history = self.open_history(path, "ab")
         for f in kept:
             f.metadata.setdefault("wi_origin", "tunnel")
             f.metadata["wi_restored"] = True
             self.track(f)
+        held = len(self.held_ids)
+        if held:
+            ctx.log.warn(f"AIO Inspector: {held} held webhooks are waiting to be delivered")
 
     def persist(self, f):
-        if self.history and not f.intercepted:
+        if self.history and not f.intercepted and not f.metadata.get("wi_blocked"):
             try:
                 mio.FlowWriter(self.history).add(f)
                 self.history.flush()
@@ -571,13 +640,158 @@ class Dashboard:
                 ctx.log.warn(f"AIO Inspector: could not save history ({e})")
 
     def clear(self):
-        self.flows.clear()
+        held = [(fid, m) for fid, m in self.flows.items() if fid in self.held_ids]
+        self.flows = OrderedDict(held)
         if self.history:
             self.history.close()
-            self.history = open(ctx.options.dash_history, "wb")
+            self.history = self.open_history(ctx.options.dash_history, "wb", [m["flow"] for _, m in held])
         self.v += 1
         self.reset_v = self.v
         self.notify()
+
+    # ── routes, hold & delivery ──
+    def route_list(self):
+        spec = ctx.options.dash_routes.strip()
+        return ["*"] if spec == "*" else [r.strip() for r in spec.split(",") if r.strip()]
+
+    def allowed(self, f):
+        routes = self.route_list()
+        if routes == ["*"]:
+            return True
+        path = f.request.path.split("?")[0]
+        if ".." in path or "%2e" in path.lower() or "\\" in path or "//" in path:
+            return False
+        path = path.rstrip("/") or "/"
+        for r in routes:
+            method, _, want = r.partition(" ")
+            want = want.strip()
+            if method != "*" and method.upper() != f.request.method.upper():
+                continue
+            if (want.endswith("*") and path.startswith(want[:-1])) or path == (want.rstrip("/") or "/"):
+                return True
+        return False
+
+    def held_flows(self, terms=None):
+        ms = [self.flows[fid] for fid in self.held_ids if fid in self.flows]
+        if terms:
+            ms = [m for m in ms if self.matches(m, terms)]
+        return sorted(ms, key=lambda m: m["flow"].request.timestamp_start)
+
+    def pick_held(self, b):
+        ms = self.held_flows(parse_query(str(b.get("q") or "")))
+        if isinstance(b.get("ids"), list):
+            want = {str(i) for i in b["ids"]}
+            ms = [m for m in ms if m["flow"].id in want]
+        return ms
+
+    def drop(self, metas):
+        n = 0
+        for m in metas:
+            md = m["flow"].metadata
+            if md.pop("wi_held", None):
+                md["wi_dropped"] = True
+                self.track(m["flow"])
+                self.persist(m["flow"])
+                n += 1
+        return n
+
+    def start_delivery(self, ids, then_forward):
+        if self.job and self.job["running"]:
+            raise tornado.web.HTTPError(409, reason="A delivery run is already going")
+        self.job = {"running": True, "total": len(ids), "done": 0, "ok": 0, "failed": 0, "current": None,
+                    "stop": None, "error": None, "thenForward": then_forward, "switched": False,
+                    "started": time.time(), "finished": None}
+        self.job_task = asyncio.ensure_future(self.run_delivery(list(ids)))
+        self.notify()
+
+    async def run_delivery(self, ids):
+        job, tried = self.job, set()
+        try:
+            while True:
+                for fid in ids:
+                    if job["stop"]:
+                        break
+                    m = self.flows.get(fid)
+                    tried.add(fid)
+                    if not m or not m["flow"].metadata.get("wi_held"):
+                        job["total"] -= 1
+                        continue
+                    job["current"] = fid
+                    self.notify()
+                    outcome = await self.deliver(m)
+                    job["done"] += 1
+                    job["ok" if outcome == "ok" else "failed"] += 1
+                    if outcome == "unreachable":
+                        job["stop"] = "backend"
+                        job["error"] = "The backend didn't answer, so the run stopped. Start the backend and deliver again."
+                    self.notify()
+                if job["stop"] or not job["thenForward"]:
+                    break
+                ids = [m["flow"].id for m in self.held_flows() if m["flow"].id not in tried]
+                if ids:
+                    job["total"] += len(ids)
+                    continue
+                if not self.held_ids:
+                    self.mode = {**self.mode, "kind": "forward"}
+                    job["switched"] = True
+                break
+        except Exception as e:
+            job["error"] = f"Delivery run crashed: {e}"
+            ctx.log.error(f"AIO Inspector: delivery run crashed ({e})")
+        finally:
+            job["running"] = False
+            job["current"] = None
+            job["finished"] = time.time()
+            self.notify()
+
+    async def deliver(self, m):
+        src = m["flow"]
+        c = src.copy()
+        c.response = None
+        c.error = None
+        c.marked = ""
+        c.comment = ""
+        c.metadata = {"wi_origin": "delivered", "wi_source": src.id}
+        fut = asyncio.get_running_loop().create_future()
+        self.waiting[c.id] = fut
+        ctx.master.commands.call("replay.client", [c])
+        try:
+            await asyncio.wait_for(fut, DELIVER_TIMEOUT)
+        except TimeoutError:
+            pass
+        finally:
+            self.waiting.pop(c.id, None)
+        r = c.response
+        if r is None:
+            outcome = "unreachable"
+        elif r.status_code >= 400 or self.refused(c):
+            outcome = "failed"
+        else:
+            outcome = "ok"
+        if outcome == "ok":
+            src.metadata.pop("wi_held", None)
+            src.metadata.pop("wi_attempt", None)
+            src.metadata["wi_delivered"] = c.id
+        else:
+            src.metadata["wi_attempt"] = {"id": c.id, "status": r.status_code if r else None,
+                                          "error": c.error.msg if c.error else (None if r else "no answer in time"),
+                                          "refused": bool(r) and self.refused(c), "t": time.time()}
+        self.track(src)
+        self.persist(src)
+        return outcome
+
+    @staticmethod
+    def refused(f):
+        r = f.response
+        if not r or not 200 <= r.status_code < 300 or f.metadata.get("wi_held") or f.metadata.get("wi_dropped"):
+            return False
+        if "json" not in r.headers.get("content-type", "") and not (r.raw_content or b"").lstrip().startswith(b"{"):
+            return False
+        try:
+            d = json.loads(r.get_text(strict=False) or "")
+        except (ValueError, TypeError):
+            return False
+        return isinstance(d, dict) and d.get("success") is False
 
     # ── keys & signatures ──
     def keys(self):
@@ -729,12 +943,27 @@ class Dashboard:
             body = f.request.get_text(strict=False) or ""
             m["summary"], m["amount"] = summarize(body) if body else (None, None)
             m["hmac"] = self.check_hmac(f)
-            now = time.time()
-            self.open = {k: t for k, t in self.open.items() if now - t < OPEN_SECS}
-            while len(self.flows) > MAX_FLOWS:  # drop the oldest request that is neither pinned nor open in a page
-                old = next((k for k, x in self.flows.items() if not x["flow"].marked and k != f.id and k not in self.open), None)
-                self.flows.pop(old) if old else self.flows.popitem(last=False)
+        if f.metadata.get("wi_held"):
+            self.held_ids.add(f.id)
+        else:
+            self.held_ids.discard(f.id)
+        self.evict(f.id)
         self.touch(m)
+
+    def evict(self, current=None):
+        extra = len(self.flows) - len(self.held_ids) - max(ctx.options.dash_max_flows, 1)
+        if extra <= 0:
+            return
+        now = time.time()
+        self.open = {k: t for k, t in self.open.items() if now - t < OPEN_SECS}
+        drop = []
+        for fid, x in self.flows.items():
+            if len(drop) >= extra:
+                break
+            if fid not in self.held_ids and fid not in self.waiting and fid not in self.open and fid != current and not x["flow"].marked:
+                drop.append(fid)
+        for fid in drop:
+            del self.flows[fid]
 
     def touch(self, m, persist=False):
         self.v += 1
@@ -767,7 +996,12 @@ class Dashboard:
             "restored": bool(md.get("wi_restored")),
             "injected": md.get("wi_injected"),
             "delayed": md.get("wi_delayed"),
-            "held": bool(f.intercepted),
+            "held": bool(md.get("wi_held")),
+            "blocked": bool(md.get("wi_blocked")),
+            "dropped": bool(md.get("wi_dropped")),
+            "delivered": md.get("wi_delivered"),
+            "attempt": md.get("wi_attempt"),
+            "refused": self.refused(f),
             "pinned": bool(f.marked),
             "note": f.comment or "",
             "size": len(req.raw_content or b""),
@@ -800,7 +1034,9 @@ class Dashboard:
 
     @staticmethod
     def problem(r):
-        return bool(r["error"]) or (r["status"] or 0) >= 400 or (r["summary"] or {}).get("success") is False
+        if r["blocked"] or r["dropped"]:
+            return False
+        return bool(r["error"]) or (r["status"] or 0) >= 400 or r["refused"] or bool(r["attempt"]) or (r["summary"] or {}).get("success") is False
 
     def term(self, m, key, val):
         r, s, v = m["row"], m["row"]["summary"] or {}, val.lower()
@@ -823,6 +1059,8 @@ class Dashboard:
             return any(v in (s.get(k) or "").lower() for k in ("pspReference", "originalReference"))
         if key == "ref":
             return any(v in (s.get(k) or "").lower() for k in ("merchantReference", "reference", "id"))
+        if key == "account":
+            return v in (s.get("merchantAccount") or "").lower()
         if key == "success":
             return s.get("success") is (v in ("true", "yes", "1", "ok"))
         if key == "amount":
@@ -841,6 +1079,8 @@ class Dashboard:
                 "error": bool(r["error"]), "webhook": "webhook" in r["path"].lower(), "adyen": s.get("kind") == "adyen",
                 "problem": self.problem(r), "failed": s.get("success") is False, "success": s.get("success") is True,
                 "pinned": r["pinned"], "held": r["held"], "injected": bool(r["injected"]), "restored": r["restored"],
+                "blocked": r["blocked"], "refused": r["refused"], "dropped": r["dropped"],
+                "delivered": r["origin"] == "delivered" or bool(r["delivered"]),
             }.get(v, False)
         if key == "has":
             idx = self.index(m)
@@ -907,26 +1147,44 @@ class Dashboard:
             self.track(f)
             return
         f.metadata.setdefault("wi_origin", "tunnel")
+        if not self.allowed(f):
+            f.metadata["wi_blocked"] = True
+            f.response = http.Response.make(404, b"", {"content-type": "text/plain"})
+            self.track(f)
+            return
         mode = self.mode
         if mode["kind"] == "fail":
             f.metadata["wi_injected"] = mode["status"]
             f.response = http.Response.make(mode["status"], json.dumps({"error": "Failure injected by AIO Inspector"}),
                                             {"content-type": "application/json"})
         elif mode["kind"] == "hold":
-            f.intercept()
+            if len(self.held_ids) >= ctx.options.dash_held_max:
+                f.metadata["wi_injected"] = 503
+                f.response = http.Response.make(503, json.dumps({"error": "AIO Inspector hold is full"}),
+                                                {"content-type": "application/json", "retry-after": "600"})
+            else:
+                f.metadata["wi_held"] = True
+                f.response = http.Response.make(200, b"[accepted]", {"content-type": "text/plain"})
         self.track(f)
         if mode["kind"] == "delay":
             f.metadata["wi_delayed"] = mode["delay"]
             self.track(f)
             await asyncio.sleep(mode["delay"])
 
+    def settle(self, f):
+        fut = self.waiting.get(f.id)
+        if fut and not fut.done():
+            fut.set_result(None)
+
     def response(self, f: http.HTTPFlow):
         self.track(f)
         self.persist(f)
+        self.settle(f)
 
     def error(self, f: http.HTTPFlow):
         self.track(f)
         self.persist(f)
+        self.settle(f)
 
     def intercept(self, f):
         if f.id in self.flows:
